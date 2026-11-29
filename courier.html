@@ -1385,7 +1385,8 @@ function routeDist(a, b){   // كم (هافرسين) — كفاية للترتي
    • بيتملي **لوحده**: أي عميل الأدمن وزّعه على المندوب وعنده حاجة جاهزة من
      الشحنة دي بيظهر فيها أوتوماتيك. المندوب مابيضيفش ولا بيشيل.
    • اللي اتسلّم بيفضل في مكانه باهت ومشطوب (✅ تم التسليم) — مابيتشالش.
-   • المسح بإيد المندوب بس، وبس للي اتسلّم (واحدة واحدة أو كله).
+   • المسح بإيد المندوب بس: ✕ على أي محطة أو "🧹 خلصت الشحنة" — بيشيلها من
+     موبايله بس (ts_courier_hidden_<user>) حتى لو الطلب لسه مفتوح في السيستم.
    • زرارين: 🔀 رتّب حسب الأقرب + 📍 نقطة البداية. المنطقة باينة كبيرة،
      واللي مش متأكدين منها برتقاني وتحتها "اختر المنطقة".
    • محفوظ على موبايل المندوب (localStorage) — مفيش تعديل على الشيت. */
@@ -1399,6 +1400,12 @@ function routeLoad(){
   try{ localStorage.removeItem("ts_courier_route_" + (localStorage.getItem("currentUser") || "")); }catch(e){}   // الخط القديم
 }
 function routeSave(){ try{ localStorage.setItem(routeKey(), JSON.stringify(SHIP)); }catch(e){} }
+/* 🙈 المخفي من عند المندوب — على موبايله بس (localStorage)، مفيش أي تعديل على
+   الطلب ولا الشيت. المفتاح "شحنة|عميل": العميل اللي اتشال من شحنة مابيرجعش فيها
+   تاني حتى لو حالته لسه مفتوحة في السيستم. شحنة جديدة = مفتاح جديد فبتظهر عادي. */
+function hideKey(){ return "ts_courier_hidden_" + (localStorage.getItem("currentUser") || ""); }
+function hiddenGet(){ try{ const h = JSON.parse(localStorage.getItem(hideKey()) || "{}"); return h && typeof h === "object" ? h : {}; }catch(e){ return {}; } }
+function hiddenSave(h){ try{ localStorage.setItem(hideKey(), JSON.stringify(h)); }catch(e){} }
 const AR_MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 function shipLabel(raw){
   const v = arrValue(raw);
@@ -1428,9 +1435,18 @@ function shipSync(){
   if(!SHIP || !ROWS.length) return;
   let changed = false;
   const fresh = {};
+  const HID = hiddenGet();
+  // أي محطة اتشالت قبل كده تتشال لو لسه محفوظة
+  Object.keys(SHIP.ships).forEach(bk => {
+    const sh = SHIP.ships[bk], n = sh.stops.length;
+    sh.stops = sh.stops.filter(s => !HID[bk + "|" + s.key]);
+    if(sh.stops.length !== n) changed = true;
+    if(!sh.stops.length){ delete SHIP.ships[bk]; delete SHIP.open[bk]; changed = true; }
+  });
   CUSTOMERS.forEach(c => c.rows.forEach(o => {
     if(ACTIVE.indexOf(String(o.status).trim()) === -1) return;
     const bk = batchKey(o.arrivaldate);
+    if(HID[bk + "|" + c.key]) return;
     if(!SHIP.ships[bk]){ SHIP.ships[bk] = { label: shipLabel(o.arrivaldate), v: arrValue(o.arrivaldate), stops: [] }; SHIP.open[bk] = true; changed = true; }
     const sh = SHIP.ships[bk];
     let s = sh.stops.find(x => x.key === c.key);
@@ -1544,6 +1560,37 @@ async function routeDelDone(bk, key){
   }
   routeSave(); renderRoute();
 }
+/** 🙈 شيل من عندي — محطة واحدة أو الشحنة كلها، حتى لو لسه مفتوحة في السيستم.
+ *  بيتشال من موبايل المندوب بس، والطلب نفسه مابيتغيّرش. */
+async function routeHide(bk, key){
+  const sh = SHIP.ships[bk]; if(!sh) return;
+  const stops = sh.stops.filter(s => !key || s.key === key);
+  if(!stops.length) return;
+  const openN = stops.filter(s => !routeLive(bk, s).done).length;
+  const body = (key ? "<b>" + tsEscapeHtml(stops[0].name || "") + "</b> هيتشال من شحنة " + tsEscapeHtml(sh.label) + " على موبايلك."
+                    : "شحنة <b>" + tsEscapeHtml(sh.label) + "</b> كلها (" + stops.length + " عميل) هتتشال من على موبايلك.") +
+    (openN ? "<br><br>⚠️ فيه <b>" + openN + "</b> لسه مش متعلّم إنه اتسلّم. لو فعلًا خلص، كمّل عادي — الطلب نفسه مش هيتغيّر في السيستم." : "") +
+    "<br><br>ℹ️ ده مش بيمسح أي طلب — بس بيخفيه من عندك.";
+  const ok = await confirmSheet(key ? "🙈 شيل من عندي" : "🧹 خلصت الشحنة — شيلها", body, key ? "شيل" : "شيل الشحنة");
+  if(!ok) return;
+  const h = hiddenGet(), gone = stops.map(s => s.key);
+  gone.forEach(k => { h[bk + "|" + k] = Date.now(); });
+  hiddenSave(h);
+  sh.stops = sh.stops.filter(s => gone.indexOf(s.key) === -1);
+  if(!sh.stops.length){
+    delete SHIP.ships[bk]; delete SHIP.open[bk];
+    const sl = shipLogGet(); delete sl[bk]; try{ localStorage.setItem(shipLogKey(), JSON.stringify(sl)); }catch(e){}
+  }
+  routeSave(); renderRoute();
+  toast("ok", key ? "🙈 اتشال من عندك" : "🧹 شحنة " + tsEscapeHtml(sh.label) + " اتشالت من عندك", 2500);
+}
+/** ↩️ رجّع كل اللي اتشال (لو اتشال بالغلط) */
+async function routeUnhide(){
+  const n = Object.keys(hiddenGet()).length; if(!n) return;
+  const ok = await confirmSheet("↩️ رجّع المخفي", "هيرجع <b>" + n + "</b> عميل اتشالوا من عندك (اللي لسه طلبه مفتوح بس هو اللي هيظهر).", "رجّع");
+  if(!ok) return;
+  hiddenSave({}); renderRoute();
+}
 /** بعد التسليم/التأجيل من كارت العميل — بنعلّم المحطة في الشحنة المفتوحة */
 function routeMark(key, kind){
   const bk = currentBatch, sh = SHIP && SHIP.ships[bk];
@@ -1607,8 +1654,10 @@ function renderRoute(){
   if(!box || !SHIP) return;
   shipSync();
   const bks = Object.keys(SHIP.ships).sort((a, b) => (SHIP.ships[a].v || 0) - (SHIP.ships[b].v || 0));
+  const hidN = Object.keys(hiddenGet()).length;
+  const unhide = hidN ? '<div style="text-align:center;margin:6px 0 10px"><button class="btn sm" style="background:transparent;border:1px dashed var(--line);color:#667;font-size:13px;width:auto;padding:6px 12px" onclick="routeUnhide()">↩️ رجّع المخفي (' + hidN + ')</button></div>' : '';
   if(!bks.length){
-    box.innerHTML = ROWS.length ? '<div class="mine"><div class="mine-h">🚚 الشحنات</div><div class="mine-empty">لا توجد طلبات موزعة عليك حاليًا — تواصل مع المكتب.</div></div>' : '';
+    box.innerHTML = ROWS.length ? '<div class="mine"><div class="mine-h">🚚 الشحنات</div><div class="mine-empty">لا توجد طلبات موزعة عليك حاليًا — تواصل مع المكتب.</div></div>' + unhide : '';
     return;
   }
   const startSel = '<label class="rt-start">📍 نقطة البداية<select onchange="routeSetStart(this.value)">' +
@@ -1644,17 +1693,18 @@ function renderRoute(){
           (l.done ? '' : '<div class="stop-addr" onclick="routeOpen(\'' + A + '\',\'' + K + '\')">📍 ' + tsEscapeHtml([s.addr, s.gov].filter(Boolean).join(" — ") || "بدون عنوان") + '</div>') +
           (showSel ? routeAreaSelect(bk, s.key, inf) : '') +
         '</div>' +
-        (l.done ? '<div class="stop-x"><button onclick="routeDelDone(\'' + A + '\',\'' + K + '\')" aria-label="مسح">✕</button></div>' : '') +
+        '<div class="stop-x"><button onclick="' + (l.done ? 'routeDelDone' : 'routeHide') + '(\'' + A + '\',\'' + K + '\')" aria-label="شيل من عندي" title="شيل من عندي">✕</button></div>' +
       '</div>';
     }).join("");
     const legs = routeMapsLegs(bk);
     h += '<div class="rt-acts">' +
       legs.map(lg => '<a class="btn sm nav" style="text-decoration:none" href="' + tsSafeHref(lg.url) + '" target="_blank" rel="noopener">🧭 افتح في Google Maps' +
         (legs.length > 1 ? ' — الجزء ' + Math.ceil(lg.from / 10) : '') + '</a>').join("") +
-      (doneN ? '<button class="btn sm del" onclick="routeDelDone(\'' + A + '\')">🗑 مسح المسلَّم (' + doneN + ')' + (doneN === sh.stops.length ? ' — الشحنة خلصت' : '') + '</button>' : '') +
+      (doneN && doneN < sh.stops.length ? '<button class="btn sm del" onclick="routeDelDone(\'' + A + '\')">🗑 مسح المسلَّم (' + doneN + ')</button>' : '') +
+      '<button class="btn sm del" onclick="routeHide(\'' + A + '\')">🧹 خلصت الشحنة دي — شيلها من عندي</button>' +
     '</div></div></div>';
     return h;
-  }).join("");
+  }).join("") + unhide;
 }
 
 /* ═══════════ التشغيل ═══════════ */
