@@ -60,6 +60,31 @@ function tsSafeHref(url){
   const u = String(url || '').trim();
   return /^https?:\/\//i.test(u) ? tsEscapeHtml(u) : '#';
 }
+
+/* 🇺🇸 (1 ديسمبر) تتبع شحن منتجات أمريكا — أعمدة usTrack / usTrackStatus / usTrackLink
+   (بيملاها UsTrackSync_Code.gs من إيميلات المتاجر). رقم التتبع لينك على موقع شركة
+   الشحن، وجنبه "تتبع المتجر" لو فيه لينك من الإيميل، وآخر حالة. */
+const TS_CARRIER_URL = {
+  UPS: n => "https://www.ups.com/track?tracknum=" + n,
+  USPS: n => "https://tools.usps.com/go/TrackConfirmAction?tLabels=" + n,
+  FEDEX: n => "https://www.fedex.com/fedextrack/?trknbr=" + n,
+  DHL: n => "https://www.dhl.com/us-en/home/tracking/tracking-express.html?tracking-id=" + n,
+  AMAZON: n => "https://track.amazon.com/tracking/" + n
+};
+function tsUsTrackHtml(o){
+  if(!o || (!o.usTrack && !o.usTrackStatus && !o.usTrackLink)) return "";
+  const a = 'style="color:#1D4ED8;font-weight:800;text-decoration:none;direction:ltr;unicode-bidi:isolate" target="_blank" rel="noopener noreferrer"';
+  const parts = String(o.usTrack || "").split(",").map(x => x.trim()).filter(Boolean).map(x => {
+    const m = x.match(/^(\S+)\s+([A-Za-z0-9]{8,34})$/);
+    if(!m) return '<b style="color:#334155">' + tsEscapeHtml(x) + '</b>';
+    const f = TS_CARRIER_URL[m[1].toUpperCase()];
+    const url = f ? f(m[2]) : (o.usTrackLink || "https://www.google.com/search?q=" + encodeURIComponent(m[2]));
+    return '<a ' + a + ' href="' + tsSafeHref(url) + '">' + tsEscapeHtml(m[1] + " " + m[2]) + ' ↗</a>';
+  });
+  if(o.usTrackLink) parts.push('<a ' + a + ' href="' + tsSafeHref(o.usTrackLink) + '">🔗 تتبع المتجر</a>');
+  if(o.usTrackStatus) parts.push('<span style="color:' + (/✅/.test(o.usTrackStatus) ? '#047857' : '#64748B') + ';font-weight:700">' + tsEscapeHtml(o.usTrackStatus) + '</span>');
+  return '<div class="ts-ustrk" style="display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:12px;margin-top:4px">🇺🇸 ' + parts.join("") + '</div>';
+}
 /* 🔒 نفس فكرة tsEscapeHtml، بس مخصصة للقيم اللي بتتحط جوه
    onclick="fn('${value}')" (زي printLabel(phone, order) في
    Dashboard945/DashboardMob2) — سياق مزدوج: نص JS جوه quotes

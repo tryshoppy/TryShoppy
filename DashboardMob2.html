@@ -433,7 +433,7 @@ a[href^="tel:"]{display:inline-block;padding:9px 0;min-height:40px}
 </div>
 
 <script src="assets/config.js?v=20261017b"></script>
-<script src="assets/app.js?v=20261110a"></script>
+<script src="assets/app.js?v=20261201a"></script>
 <script>
 /* 📏 شريط الأدوات (.tools) بيلزق تحت الهيدر مباشرة بدل ما يتحط
    تحته وقت السكرول — بنحسب ارتفاع الهيدر الفعلي (بيتغيّر حسب
@@ -618,13 +618,13 @@ function renderCards(data, append = false){
         <a href="${tsSafeHref(item.link)}" target="_blank" rel="noopener noreferrer" class="link-btn has-qty">
           <span>🔗 منتج ${i + 1} - ${parseFloat(item.price).toLocaleString('en-US')} ج.م</span>
           <span class="qty-tag">الكمية: ${tsEscapeHtml(item.qty || 1)}</span>
-        </a>
+        </a>${tsUsTrackHtml(item)}
       `).join('');
     } else {
       linksHTML = `
         <a href="${tsSafeHref(o.link)}" target="_blank" rel="noopener noreferrer" class="link-btn">
           🔗 معاينة المنتج
-        </a>
+        </a>${tsUsTrackHtml(o)}
       `;
     }
 
@@ -1009,10 +1009,10 @@ function applyFilters(){
              مش على مستوى المجموعة بس — رسالة "ملخص الطلبات غير
              المستلمة" بتشتغل على الأصناف واحد واحد، فمن غيرهم
              العربون بيتحسب صفر وسطر المواصفات بيطلع فاضي. */
-          items: [{link: o.link, price: o.finalPrice, qty: parseInt(o.quantity)||1, status: o.status || "", arrivaldate: o.arrivaldate || "", order: o.order || "", deposit: parseFloat(o.deposit)||0, dimensions: o.dimensions || "", lang: o.lang || "", category: o.category || "", shipping: parseFloat(o.shipping)||0}]
+          items: [{link: o.link, price: o.finalPrice, qty: parseInt(o.quantity)||1, status: o.status || "", arrivaldate: o.arrivaldate || "", order: o.order || "", deposit: parseFloat(o.deposit)||0, dimensions: o.dimensions || "", lang: o.lang || "", category: o.category || "", shipping: parseFloat(o.shipping)||0, usTrack: o.usTrack || "", usTrackStatus: o.usTrackStatus || "", usTrackLink: o.usTrackLink || ""}]
         };
       }else{
-        groups[key].items.push({link: o.link, price: o.finalPrice, qty: parseInt(o.quantity)||1, status: o.status || "", arrivaldate: o.arrivaldate || "", order: o.order || "", deposit: parseFloat(o.deposit)||0, dimensions: o.dimensions || "", lang: o.lang || "", category: o.category || "", shipping: parseFloat(o.shipping)||0});
+        groups[key].items.push({link: o.link, price: o.finalPrice, qty: parseInt(o.quantity)||1, status: o.status || "", arrivaldate: o.arrivaldate || "", order: o.order || "", deposit: parseFloat(o.deposit)||0, dimensions: o.dimensions || "", lang: o.lang || "", category: o.category || "", shipping: parseFloat(o.shipping)||0, usTrack: o.usTrack || "", usTrackStatus: o.usTrackStatus || "", usTrackLink: o.usTrackLink || ""});
         groups[key].quantity = (parseInt(groups[key].quantity)||0) + (parseInt(o.quantity)||1);
         groups[key].weight = (parseFloat(groups[key].weight)||0) + (parseFloat(o.weight)||0);
         groups[key].finalPrice = (parseFloat(groups[key].finalPrice)||0) + (parseFloat(o.finalPrice)||0);
@@ -1400,7 +1400,7 @@ function sendUndeliveredSummary(orderId) {
   const merged = {
     ...order,
     lang: same.some(o => o.lang === "en") ? "en" : (order.lang || ""),
-    items: same.map(o => ({link: o.link, price: o.finalPrice, qty: parseInt(o.quantity)||1, status: o.status || "", arrivaldate: o.arrivaldate || "", order: o.order || "", deposit: parseFloat(o.deposit)||0, dimensions: o.dimensions || "", lang: o.lang || "", category: o.category || "", shipping: parseFloat(o.shipping)||0}))
+    items: same.map(o => ({link: o.link, price: o.finalPrice, qty: parseInt(o.quantity)||1, status: o.status || "", arrivaldate: o.arrivaldate || "", order: o.order || "", deposit: parseFloat(o.deposit)||0, dimensions: o.dimensions || "", lang: o.lang || "", category: o.category || "", shipping: parseFloat(o.shipping)||0, usTrack: o.usTrack || "", usTrackStatus: o.usTrackStatus || "", usTrackLink: o.usTrackLink || ""}))
   };
   generateUndeliveredSummary(merged);
 }
