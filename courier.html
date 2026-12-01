@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#101B33">
-<title>أداة المندوب — Try Shoppy</title>
+<title>أداة التسليم — Try Shoppy</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <!--
   ═══════════════════════════════════════════════════════════
-  🛵 أداة المندوب
+  🛵 أداة التسليم (الملف لسه courier.html عشان اللينكات القديمة)
   ═══════════════════════════════════════════════════════════
   • البيانات بتتحمّل في الخلفية من مسار خاص صغير (Orders_Code.gs →
     scope=courier): الطلبات اللي "وصلت القاهرة" + اللي المندوب ده نفسه
@@ -303,7 +303,7 @@ input[type=checkbox]{min-width:24px;min-height:24px}
 <div id="loginScreen" style="display:none">
   <div class="lcard">
     <div class="lg">🛵</div>
-    <h2>أداة المندوب</h2>
+    <h2>أداة التسليم</h2>
     <p>سجّل الدخول بحساب الموظف</p>
     <label>اسم المستخدم</label>
     <input id="loginUser" type="text" autocomplete="username" onkeydown="if(event.key==='Enter')doLogin()">
@@ -319,7 +319,7 @@ input[type=checkbox]{min-width:24px;min-height:24px}
   <header class="hdr">
     <div class="hdr-row">
       <a class="ts-home-link" href="Operation.html" title="كل الأدوات" aria-label="كل الأدوات"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg></a>
-      <h1>🛵 أداة المندوب<small id="who"></small></h1>
+      <h1>🛵 أداة التسليم<small id="who"></small></h1>
       <span class="sync" id="sync"><i></i><span id="syncTxt">جارٍ التحميل</span></span>
       <button class="out" onclick="logout()">خروج</button>
     </div>
@@ -435,6 +435,7 @@ function showApp(){
   if(localStorage.getItem("ts_courier_v2") === "1") SERVER_ASSIGN = true;
   loadAssignStaff();
   loadData(true);
+  if(isAdminUser()) repLoad().then(ok => { if(ok){ renderRoute(); renderCash(); } }).catch(() => {});
   setTimeout(() => document.getElementById("q").focus(), 150);
 }
 
@@ -1335,9 +1336,30 @@ async function repLoad(){
   REP_OLD = true; return false;
 }
 const REP_ST = { "Delivered": ["ok", "✅ اتسلّم"], "Shipped To You": ["go", "🚚 في الطريق"], "Arrived Cairo HUB": ["wait", "📦 في المكتب"], "On Hold": ["hold", "⏸️ مؤجل"] };
+/* 🔎 فلتر التقرير: مين معاه الطلب (CASH_WHO) + الحالة (REP_STF) */
+let REP_STF = "";
+function repKind(x){ const c = String(x.courier || "").trim().toLowerCase(); return !c ? "none" : c === ARAMEX ? "aramex" : c === PICKUP ? "pickup" : c.indexOf(OTHER) === 0 ? "other" : "staff"; }
+function repWhoOk(x){
+  const w = CASH_WHO;
+  if(!w) return true;
+  if(w.indexOf("u:") === 0) return String(x.courier || "").toLowerCase() === w.slice(2) || (x.collections || []).some(c => c.courier === w.slice(2));
+  return repKind(x) === w;
+}
+function repStOk(x){ return !REP_STF || (REP_STF === "done" ? x.status === "Delivered" : x.status !== "Delivered"); }
+function repSetSt(v){ REP_STF = v; renderCash(); }
+function repWhoSelect(){
+  const staff = [...new Set((REP || []).filter(x => repKind(x) === "staff").map(x => String(x.courier).toLowerCase()))].sort();
+  const has = k => (REP || []).some(x => repKind(x) === k);
+  const o = (v, t) => '<option value="' + tsEscapeHtml(v) + '"' + (v === CASH_WHO ? ' selected' : '') + '>' + tsEscapeHtml(t) + '</option>';
+  return '<select onchange="cashSetWho(this.value)">' + o("", "👥 الكل") +
+    (staff.length ? o("staff", "🛵 مناديبنا (كلهم)") : '') + staff.map(u => o("u:" + u, "👤 " + courierLabel(u))).join("") +
+    (has("aramex") ? o("aramex", "📦 أرامكس") : '') + (has("pickup") ? o("pickup", "🏬 Pick up") : '') +
+    (has("other") ? o("other", "🚚 شركة أخرى") : '') + (has("none") ? o("none", "⚪ مش متوزّع") : '') + '</select>' +
+    '<select onchange="repSetSt(this.value)">' + [["", "كل الحالات"], ["done", "✅ اتسلّم"], ["open", "⏳ لسه"]].map(a => '<option value="' + a[0] + '"' + (a[0] === REP_STF ? ' selected' : '') + '>' + a[1] + '</option>').join("") + '</select>';
+}
 function repGroups(){
   const g = {};
-  (REP || []).filter(x => !CASH_WHO || x.courier === CASH_WHO || (x.collections || []).some(c => c.courier === CASH_WHO)).forEach(x => {
+  (REP || []).filter(x => repWhoOk(x) && repStOk(x)).forEach(x => {
     const bk = batchKey(x.arrivaldate);
     (g[bk] = g[bk] || { bk, label: shipLabel(x.arrivaldate), v: arrValue(x.arrivaldate), rows: [] }).rows.push(x);
   });
@@ -1371,7 +1393,7 @@ function repRow(x){
 }
 function renderReport(){
   const gs = repGroups();
-  if(!gs.length) return '<div class="mine-empty">مفيش طلبات موزّعة في آخر 120 يوم.</div>';
+  if(!gs.length) return '<div class="mine-empty">مفيش طلبات بالفلتر ده في آخر 120 يوم.</div>';
   return gs.map(gp => {
     const A = tsJsAttr(gp.bk), open = !!CASH_SH[gp.bk];
     return '<div class="cash-sh' + (open ? ' open' : '') + '">' +
@@ -1423,7 +1445,7 @@ function renderCash(){
   if(CASH_OPEN){
     const whos = [...new Set((REP ? REP.map(x => x.courier).filter(c => c && !isExternal(c)) : (CASH || []).map(x => x.courier)).filter(Boolean))].sort();
     h += '<div class="cash-tools">' +
-      (ADMIN && whos.length > 1 ? '<select onchange="cashSetWho(this.value)"><option value="">👥 كل المناديب</option>' +
+      (ADMIN && REP ? repWhoSelect() : '') + (ADMIN && !REP && whos.length > 1 ? '<select onchange="cashSetWho(this.value)"><option value="">👥 كل المناديب</option>' +
         whos.map(w => '<option value="' + tsEscapeHtml(w) + '"' + (w === CASH_WHO ? ' selected' : '') + '>👤 ' + tsEscapeHtml(courierLabel(w)) + '</option>').join("") + '</select>' : '') +
       '<button onclick="cashLoad()">' + (CASH_BUSY ? '⏳ جارٍ التحميل…' : '🔄 تحديث') + '</button></div>';
     if(ADMIN && REP){ box.innerHTML = h + renderReport() + '</div>'; return; }
@@ -1666,6 +1688,17 @@ function shipSync(){
     // أحدث اسم/عنوان من الشيت
     ["name", "phone", "addr", "gov"].forEach(f => { const v = c[f] || ""; if(s[f] !== v){ s[f] = v; changed = true; } });
   }));
+  /* ✅ (1 ديسمبر) الأدمن يشوف المسلَّم في الشحنة من أي جهاز: الطلبات المسلَّمة
+     بتيجي من تقرير الشحنات (السيرفر) وبتتضاف كمحطات ✓ في الشحنات المفتوحة بس —
+     مش بنفتح شحنات قديمة خلصت. */
+  if(isAdminUser() && REP) REP.forEach(x => {
+    if(x.status !== "Delivered" || !x.courier) return;
+    const bk = batchKey(x.arrivaldate), sh = SHIP.ships[bk];
+    if(!sh) return;
+    const nm = normName(x.customerName), key = "name:" + nm;
+    if(HID[bk + "|" + key] || sh.stops.some(st => st.key === key || normName(st.name) === nm)) return;
+    sh.stops.push({ key, name: String(x.customerName || "").trim(), phone: "", addr: "", gov: "" }); changed = true;
+  });
   Object.keys(fresh).forEach(bk => routeSortStops(bk));
   if(changed) routeSave();
 }
@@ -1765,6 +1798,9 @@ async function routeDelDone(bk, key){
         : "هيتمسح <b>" + done.length + "</b> عميل اتسلّموا من شحنة " + tsEscapeHtml(sh.label) + (all ? " — والشحنة كلها هتتقفل." : "."), "مسح");
   if(!ok) return;
   const gone = done.map(s => s.key);
+  // المحطات اللي جاية من تقرير الأدمن (name:) تتعلّم مخفية عشان ماترجعش تاني
+  const nk = gone.filter(k => k.indexOf("name:") === 0);
+  if(nk.length){ const H = hiddenGet(); nk.forEach(k => { H[bk + "|" + k] = 1; }); hiddenSave(H); }
   sh.stops = sh.stops.filter(s => gone.indexOf(s.key) === -1);
   if(!sh.stops.length){
     delete SHIP.ships[bk]; delete SHIP.open[bk];
@@ -1887,7 +1923,11 @@ function renderRoute(){
         '<small>اتسلّم ' + doneN + ' من ' + sh.stops.length + '</small><span>' + (open ? '▲' : '▼') + '</span></div>' +
       '<div class="rt-body">' +
         '<div class="rt-big"><button class="btn sort" onclick="routeResort(\'' + A + '\')">🔀 رتّب حسب الأقرب</button>' + startSel + '</div>';
-    const tot = shipTotals(bk);
+    let tot = shipTotals(bk);
+    if(ADMIN && REP){   // الأدمن: من السيرفر (كل الأجهزة)
+      const cs = REP.filter(x => batchKey(x.arrivaldate) === bk).flatMap(x => x.collections || []);
+      tot = { n: cs.length, cash: cs.reduce((t, c) => t + (c.cash || 0), 0), insta: cs.reduce((t, c) => t + (c.insta || 0), 0) };
+    }
     h += '<div class="rt-tot"><span>💰 تحصيل الشحنة</span><b>💵 ' + money(tot.cash) + '</b><b>📲 ' + money(tot.insta) + '</b><b class="all">= ' + money(tot.cash + tot.insta) + ' ج.م</b></div>';
     if(unsureN) h += '<div class="rt-warn">⚠️ <b>' + unsureN + ' محطة منطقتها مش مؤكدة</b> — اتحطت في الآخر. اختار المنطقة الصحيحة تحت كل واحدة (بتتحفظ للمرة الجاية).</div>';
     h += sh.stops.map((s, i) => {
