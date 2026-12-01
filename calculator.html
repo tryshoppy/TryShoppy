@@ -474,7 +474,10 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
       <div class="field"><label for="address" data-i18n="calc_address_label">Detailed Address</label><textarea id="address" rows="2" data-i18n-ph="calc_address_ph" placeholder="Building number, street name, apartment..."></textarea></div>
 
       <div class="ts-trust-box"><h4 data-i18n="tr_co_title">Before you confirm</h4><ul class="ts-trust"><li data-i18n="tr_co_1">No payment is taken on this page.</li><li data-i18n="tr_co_2">We contact you to review the order before we buy anything.</li><li data-i18n="tr_co_3">Cancel free of charge any time before we purchase — <a href="cancellation-policy.html">cancellation policy</a>.</li><li data-i18n="tr_calc_3">Arrives damaged, defective or not as ordered? That is our responsibility — <a href="returns-policy.html">returns policy</a>.</li><li data-i18n="tr_co_4">Your details are used only for your order and its delivery — <a href="privacy.html">privacy policy</a>.</li></ul></div>
-      <button id="confirmBtn" class="btn btn-primary btn-lg btn-block" type="button" onclick="confirmOrder()" data-i18n="calc_btn_confirm_all">Confirm All Orders</button>
+      <!-- 🧾 (1 ديسمبر) ملخص الطلب جنب زرار التأكيد — العميل كان بيأكد من غير ما يشوف الإجمالي -->
+    <div id="coSummary" class="cart-total-row" style="margin:6px 0 4px"></div>
+    <div id="coDepositNote" class="result-note hidden" style="margin:0 0 12px;background:var(--yellow-50);color:var(--yellow-ink);border:1px solid var(--yellow-100)"></div>
+    <button id="confirmBtn" class="btn btn-primary btn-lg btn-block" type="button" onclick="confirmOrder()" data-i18n="calc_btn_confirm_all">Confirm All Orders</button>
       <button class="btn btn-ghost btn-block" type="button" style="margin-top:10px" onclick="showStep('cart')" data-i18n="calc_btn_back_cart">← Back to Cart</button>
     </div>
 
@@ -908,11 +911,17 @@ function renderCart(){
       ? '<a href="'+tsSafeHref(item.link)+'" target="_blank" rel="noopener noreferrer">🔗 '+tsEscapeHtml(host || (item.link.length>42?item.link.slice(0,42)+'…':item.link))+'</a>'
       : '—';
     const specs = [item.size, item.color, item.notes].filter(Boolean).map(tsEscapeHtml).join(' · ');
+    /* ⚖️ (1 ديسمبر) الوزن اللي اتحسب بيه السعر بيظهر في السلة قبل التأكيد — لو
+       الوزن الحجمي هو اللي اتحسب (أبعاد كبيرة) العميل يشوفه ويصلّح الأبعاد لو غلط */
+    const wg = parseFloat(item.weightGrams) || 0, vol = wg > (parseFloat(item.actualWeightGrams) || 0) + 1;
+    const wTxt = wg > 0 ? '⚖️ ' + (wg >= 1000 ? (wg/1000).toLocaleString('en-US',{maximumFractionDigits:2}) + (TS_LANG==='ar'?' كجم':' kg') : Math.round(wg) + (TS_LANG==='ar'?' جم':' g')) +
+                 (TS_LANG==='ar'?' للقطعة':' per item') + (vol ? (TS_LANG==='ar'?' (وزن حجمي)':' (volumetric)') : '') : '';
     return '<div class="cart-item">'+
       '<div class="cart-item-info">'+
         '<div class="cart-item-cat">'+tsEscapeHtml(tsCategoryLabel(item.category))+'</div>'+
         '<div class="cart-item-link">'+linkHtml+'</div>'+
         '<div class="cart-item-meta">'+tsT('calc_cart_item_qty')+': '+tsEscapeHtml(item.qty)+(specs?' · '+specs:'')+'</div>'+
+        (wTxt ? '<div class="cart-item-meta"'+(vol?' style="color:var(--yellow-ink);font-weight:700"':'')+'>'+wTxt+'</div>' : '')+
       '</div>'+
       '<div class="cart-item-right">'+
         '<div class="cart-item-price">'+(parseFloat(item.finalPrice)||0).toLocaleString()+' EGP</div>'+
@@ -936,8 +945,20 @@ function backToAddItem(){
   showStep('calc');
 }
 
+function renderCheckoutSummary(){
+  const box=document.getElementById('coSummary'); if(!box) return;
+  const cart=tsGetCalcCart(), total=tsCalcCartTotal(), n=cart.reduce((s,it)=>s+(parseInt(it.qty)||1),0);
+  const ar=TS_LANG==='ar';
+  box.innerHTML='<span>'+(ar?'🧾 '+n+(n===1?' منتج':' منتجات'):'🧾 '+n+(n===1?' item':' items'))+'</span><span dir="ltr">'+total.toLocaleString()+' EGP</span>';
+  const dn=document.getElementById('coDepositNote');
+  dn.textContent=tsT('calc_result_deposit_note');
+  dn.classList.toggle('hidden', !(total > TS_COD_LIMIT));
+}
+document.addEventListener('ts-lang-changed', ()=>{ if(!document.getElementById('stepCheckout').classList.contains('hidden')) renderCheckoutSummary(); });
+
 function goToCheckout(){
   if(tsGetCalcCart().length===0){ alert(tsT('calc_alert_cart_empty')); return; }
+  renderCheckoutSummary();
   showStep('checkout');
 }
 
@@ -1003,7 +1024,10 @@ async function confirmOrder(){
       const packageDims = item.dimLength && item.dimWidth && item.dimHeight
         ? item.dimLength+' × '+item.dimWidth+' × '+item.dimHeight+' cm'
         : '-';
-      const dimensions='Package: '+packageDims+' | Size: '+(item.size||'-')+' | Color: '+(item.color||'-')+' | Notes: '+(item.notes||'-');
+      // ⚖️ لو السعر اتحسب بالوزن الحجمي، الوزن الفعلي بيتسجل كمان — عشان المكتب يعرف ليه السعر عالي ويراجع الأبعاد
+      const volNote = (parseFloat(item.weightGrams)||0) > (parseFloat(item.actualWeightGrams)||0) + 1 && item.actualWeightGrams
+        ? ' | Volumetric (actual '+Math.round(item.actualWeightGrams)+' g)' : '';
+      const dimensions='Package: '+packageDims+volNote+' | Size: '+(item.size||'-')+' | Color: '+(item.color||'-')+' | Notes: '+(item.notes||'-');
       try{
         // 🐛→✅ tsSubmitOrderRow بقت بترجع true لو الطلب وصل للسيرفر
         // فعلاً (مش Response نقرا نصه) — السبب مشروح بالتفصيل جوه
@@ -1026,6 +1050,7 @@ async function confirmOrder(){
       // منتجات فشلت بس هي اللي بتفضل في السلة — اللي نجح بيتشال
       succeeded.forEach(s=>tsRemoveFromCalcCart(s.item.tempId));
       renderCart();
+      renderCheckoutSummary();
       renderCalcCartBadge();
       tsClearBtnLoading(btn);
       alert(succeeded.length+' من '+cartWithOrders.length+' تم تسجيلها، وبقيت الطلبات الأخرى في السلة — يُرجى تأكيد الطلب مرة أخرى');

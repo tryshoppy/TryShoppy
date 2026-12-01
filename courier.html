@@ -808,7 +808,7 @@ function amtHint(){
   const v = num(el.value);
   if(el.value.trim() === "" || Math.round(v) === Math.round(due)){ hint.className = "amt-hint"; hint.textContent = ""; }
   else if(v < due){ hint.className = "amt-hint less"; hint.textContent = "⚠️ أقل من المطلوب بـ " + money(due - v) + " ج.م — سيبقى المتبقي مسجلًا على العميل"; }
-  else { hint.className = "amt-hint more"; hint.textContent = "ℹ️ أكثر من المطلوب بـ " + money(v - due) + " ج.م"; }
+  else { hint.className = "amt-hint more"; hint.textContent = "⛔ أكثر من المطلوب بـ " + money(v - due) + " ج.م — مينفعش تحصّل أكتر من سعر الطلب. الزيادة يسجلها المكتب."; }
 }
 
 /* ═══════════ التحديث ═══════════ */
@@ -920,12 +920,14 @@ async function askDeliver(){
   if(pay.err) return toast("err", pay.err, 4000);
   const noteEl = document.getElementById("cnoteT");
   const cnote = String(noteEl ? noteEl.value : "").replace(/\s+/g, " ").trim().slice(0, 200);
+  /* 🛡️ (1 ديسمبر) مينفعش يتحصّل أكتر من المطلوب: قبل كده الزيادة كانت بتتحط
+     كلها على آخر منتج، فالعربون بتاعه يعدّي سعره (نفس مشكلة شريف مصطفى). */
+  if(Math.round(amount) > Math.round(due)){ amtEl.focus(); return toast("err", "⛔ المبلغ (" + money(amount) + ") أكتر من المطلوب (" + money(due) + ") — مينفعش تحصّل أكتر من سعر الطلب. لو العميل دفع زيادة، المكتب هو اللي يسجّلها.", 6000); }
   if(Math.round(amount) < Math.round(due) && !cnote){ if(noteEl) noteEl.focus(); renderCNote(); return toast("err", "📝 اكتب ملاحظة: ليه المحصَّل أقل من المطلوب؟ (مثلًا العميل حوّل للمكتب)", 4500); }
 
   let warn = "";
   if(Math.round(amount) < Math.round(due)) warn = '<br>⚠️ <b>' + money(due - amount) + '</b> ج.م ستفضل على العميل لحد ما المكتب يسجّلها.';
   if(cnote) warn += '<br>📝 ' + tsEscapeHtml(cnote);
-  if(Math.round(amount) > Math.round(due)) warn = '<br>ℹ️ المبلغ أكثر من المطلوب بـ <b>' + money(amount - due) + '</b> ج.م.';
   // 🛡️ اسم العميل كبير + أرقام الطلبات — عشان يبان فورًا لو الكارت المفتوح مش للعميل اللي قدامه
   const ok = await confirmSheet("✅ تأكيد التسليم",
     '<span class="cf-name">' + tsEscapeHtml(current.name || "(بدون اسم)") + '</span>' +
@@ -944,10 +946,13 @@ async function askDeliver(){
   const live = ids.map(id => fresh.find(o => String(o.order) === id)).filter(Boolean);
   if(live.length !== ids.length){ lockUI(false); return toast("err", "❌ يوجد طلب غير موجود في الشيت — حدّث الصفحة وحاول مرة أخرى.", 6000); }
 
-  // 💵 توزيع المبلغ: كل منتج بياخد المطلوب عليه بالترتيب، والزيادة (لو فيه) على آخر واحد
+  // 🛡️ المطلوب ممكن يكون قل من ساعة ما فتح الكارت (المكتب سجّل دفعة) — نتأكد تاني على الأرقام الطازة
+  const liveDue = selDue(live);
+  if(Math.round(amount) > Math.round(liveDue)){ lockUI(false); renderCustomer(); return toast("err", "⛔ المطلوب اتغيّر في الشيت وبقى " + money(liveDue) + " ج.م — المبلغ اللي كتبته أكتر منه. راجع المبلغ ولم يُسجَّل شيء.", 7000); }
+  // 💵 توزيع المبلغ: كل منتج بياخد المطلوب عليه بس بالترتيب — ولا منتج ياخد أكتر من سعره (اللي فاضل عليه)
   let left = amount, cashLeft = pay.cash;
   const updates = live.map((o, i) => {
-    const take = i === live.length - 1 ? left : Math.min(dueOf(o), left);
+    const take = Math.min(dueOf(o), left);
     left = Math.max(0, left - take);
     // collected = اللي اتحصّل بس — السيرفر هو اللي بيجمعه على العربون
     const got = Math.round(Math.max(0, take) * 100) / 100;

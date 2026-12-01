@@ -1378,7 +1378,8 @@ function createRowHTML(o) {
     const printOrder = o.order ? o.order.toString().split(' + ')[0] : 'N/A';
 
     const qty = isGrouped ? o.totalQty : (o.quantity || 1);
-    const weight = parseFloat(isGrouped ? o.totalWeight : (o.weight || 0)).toFixed(2);
+    // ⚖️ وزن الصف = وزن القطعة × الكمية، بالجرام من غير كسور (كان "1361.00 g" وبيتجاهل الكمية)
+    const weight = Math.round(isGrouped ? (parseFloat(o.totalWeight) || 0) : (parseFloat(o.weight || 0) || 0) * (parseInt(o.quantity || 1) || 1)).toLocaleString('en-US');
     const dims = isGrouped ? "متعددة" : (o.dimensions || "غير محددة");
 
     const ship = isGrouped ? (parseFloat(o.totalShipping) || 0) : (parseFloat(o.shipping) || 0);
@@ -1584,7 +1585,8 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
                 groups[key] = { 
                     ...o, order: [o.order], 
                     totalQty: parseInt(o.quantity || 1), 
-                    totalWeight: parseFloat(o.weight || 0), 
+                    /* ⚖️ عمود weight = وزن القطعة الواحدة (الحاسبة وDirectOrder) — فالإجمالي = الوزن × الكمية */
+                    totalWeight: (parseFloat(o.weight || 0) || 0) * (parseInt(o.quantity || 1) || 1), 
                     totalShipping: parseFloat(o.shipping || 0),
                     finalPrice: parseFloat(o.finalPrice || 0), 
                     deposit: parseFloat(o.deposit || 0),
@@ -1594,7 +1596,7 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
             } else {
                 groups[key].order.push(o.order);
                 groups[key].totalQty += parseInt(o.quantity || 1);
-                groups[key].totalWeight += parseFloat(o.weight || 0);
+                groups[key].totalWeight += (parseFloat(o.weight || 0) || 0) * (parseInt(o.quantity || 1) || 1);
                 groups[key].totalShipping += parseFloat(o.shipping || 0);
                 groups[key].finalPrice += parseFloat(o.finalPrice || 0);
                 groups[key].deposit += parseFloat(o.deposit || 0);
@@ -1748,7 +1750,9 @@ function generateLabelHTML(data, isBulk = false) {
     const finalP = parseFloat(data.finalPrice || 0);
     const dep    = parseFloat(data.deposit    || 0);
     const endP   = finalP + ship - dep;
-    const totalW = parseFloat(data.totalWeight || data.weight || 0).toFixed(2);
+    // ⚖️ الوزن الإجمالي على البوليصة = وزن القطعة × الكمية (كان بيطبع وزن قطعة واحدة بس + "500.00")
+    const totalW = Math.round(data.totalWeight !== undefined ? (parseFloat(data.totalWeight) || 0)
+                              : (parseFloat(data.weight || 0) || 0) * (parseInt(data.quantity || 1) || 1)).toLocaleString('en-US');
     const totalQ = data.totalQty || data.quantity || 1;
 
     // 🔢 tsToEnDigits: الموبايل المتسجل بأرقام عربي كان بيتمسح كله هنا،
@@ -2274,6 +2278,25 @@ let AO_CART = [];
    بيترجعوا false مع كل فتحة/تفضية جديدة. */
 let AO_DEPOSIT_DONE = false;
 let AO_EMAIL_DONE   = false;
+/* 💰 نصيب كل منتج من العربون { رقم الطلب: مبلغ } — بيتحسب مرة واحدة في أول
+   حفظ ويفضل ثابت لو فيه منتجات فشلت واتعادت. */
+let AO_DEP_SHARES = null;
+
+/* 🛡️ (1 ديسمبر) العربون كان بيتحط كله على أول منتج — فسلة فيها 3 منتجات
+   والعربون 13,775 كان بيتكتب على منتج سعره 1,550 (شريف مصطفى)، والمندوب
+   وأداة التحصيل يتلخبطوا. دلوقتي بيتوزّع على المنتجات بالترتيب، وكل منتج
+   ياخد لحد سعره بس. المجموع زي ما هو، فالعرض المجمّع مايتغيرش.
+   بيرجّع null لو العربون أكبر من إجمالي السلة. */
+function aoSplitDeposit(dep){
+  let left = Math.round((parseFloat(dep) || 0) * 100) / 100;
+  const out = {};
+  if(left <= 0) return out;
+  AO_CART.forEach(it => {
+    const take = Math.min(Math.max(0, parseFloat(it.finalPrice) || 0), left);
+    if(take > 0){ out[it.order] = Math.round(take * 100) / 100; left = Math.round((left - take) * 100) / 100; }
+  });
+  return left > 0.5 ? null : out;
+}
 
 function aoCartTotal(){
   return AO_CART.reduce((s, it) => s + (parseFloat(it.finalPrice) || 0), 0);
@@ -2550,6 +2573,7 @@ function openAddOrder(){
   AO_CART = [];
   AO_DEPOSIT_DONE = false;
   AO_EMAIL_DONE   = false;
+  AO_DEP_SHARES   = null;
   aoRenderCart();
   aoUpdateLineTotal();
   document.getElementById("aoUser").value = getCurrentUser() || "—";
@@ -2585,6 +2609,7 @@ function aoClearForm(){
   AO_CART = [];
   AO_DEPOSIT_DONE = false;
   AO_EMAIL_DONE   = false;
+  AO_DEP_SHARES   = null;
   aoRenderCart();
 }
 
@@ -2626,6 +2651,18 @@ async function submitAddOrder(){
 
   const cartTotal = aoCartTotal();
 
+  // 💰 توزيع العربون على المنتجات (كل منتج لحد سعره) — ومينفعش يعدّي إجمالي السلة
+  if(!AO_DEPOSIT_DONE && !AO_DEP_SHARES){
+    const shares = aoSplitDeposit(v("aoDeposit"));
+    if(!shares){
+      msg.className = "ao-msg err";
+      msg.innerText = "⛔ العربون (" + Math.round(parseFloat(v("aoDeposit")) || 0).toLocaleString("en-US") + ") أكبر من إجمالي السلة (" +
+                      Math.round(cartTotal).toLocaleString("en-US") + ") — راجع الرقم (صفر زيادة؟). مينفعش طلب ياخد عربون أكتر من سعره.";
+      return;
+    }
+    AO_DEP_SHARES = shares;
+  }
+
   tsSetBtnLoading(btn, "جارٍ الحفظ...");
   msg.className = "ao-msg";
   msg.innerText = "";
@@ -2647,9 +2684,9 @@ async function submitAddOrder(){
     dimensions: it.dimensions,
     category: it.category,
     finalPrice: it.finalPrice,
-    /* 💰 العربون على أول منتج بس — لو اتحط على كل صف كان
-       الإجمالي المدفوع هيتضاعف بعدد المنتجات في العرض المجمّع */
-    deposit: (idx === 0 && !AO_DEPOSIT_DONE) ? v("aoDeposit") : "",
+    /* 💰 نصيب المنتج ده من العربون (aoSplitDeposit) — مجموع الأنصبة =
+       العربون بالظبط، فالعرض المجمّع مابيتضاعفش */
+    deposit: (!AO_DEPOSIT_DONE && AO_DEP_SHARES && AO_DEP_SHARES[it.order]) ? AO_DEP_SHARES[it.order] : "",
     arrivaldate: tsNormArrival(v("aoArrival")),   // 📅 بالشكل الموحّد O-27SEP2026
     status: document.getElementById("aoStatus").value,
     user: getCurrentUser(),
@@ -2707,14 +2744,14 @@ async function submitAddOrder(){
     AO_CART = AO_CART.filter(it => missing.indexOf(it.order) !== -1);
     aoRenderCart();
     if(savedCount > 0){
-      // في صف اتسجل فعلاً — يبقى خد العربون والإيميل، فممنوع يتكرروا
-      AO_DEPOSIT_DONE = true;
+      // في صف اتسجل فعلاً — خد الإيميل، فممنوع يتكرر. والعربون: كل منتج
+      // فاضل بياخد نصيبه بس (AO_DEP_SHARES ثابتة) — ماحدش ياخد نصيب حد اتسجل
       AO_EMAIL_DONE   = true;
     }
     msg.className = "ao-msg err";
     msg.innerText = savedCount + " من " + wanted.length +
                     " سُجِّلت فعلًا — وبقيت الطلبات الأخرى في السلة، اضغط «حفظ» مرة أخرى." +
-                    (savedCount > 0 ? " (تم تسجيل العربون والبريد الإلكتروني بالفعل، ولن يتكررا)" : "");
+                    (savedCount > 0 ? " (البريد الإلكتروني اتبعت بالفعل ولن يتكرر، وكل منتج فاضل هياخد نصيبه من العربون بس)" : "");
     setTimeout(loadData, 600);
     return;
   }

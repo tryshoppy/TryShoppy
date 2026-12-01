@@ -458,6 +458,15 @@ function tsPastArrivalWarning(label){
   return '📅 موعد الوصول (' + label + ') فات بالفعل، والطلب لسه في مرحلة الشراء — غالبًا اتختار موعد شحنة قديمة بالغلط. اختار موعد الشحنة الجاية.';
 }
 
+function tsDepositOverPrice(cur, next){
+  if(next.deposit === undefined) return '';
+  const total = parseFloat(next.finalPrice !== undefined ? next.finalPrice : cur.finalPrice) || 0;
+  const ship  = parseFloat(next.shipping   !== undefined ? next.shipping   : cur.shipping)   || 0;
+  const dep = parseFloat(next.deposit) || 0, old = parseFloat(cur.deposit) || 0;
+  if(!(total > 0) || dep <= old + 0.009 || dep <= total + ship + 0.5) return '';
+  return '💰 العربون (' + Math.round(dep).toLocaleString('en-US') + ') أكبر من سعر الطلب (' + Math.round(total + ship).toLocaleString('en-US') +
+         ').\nأقصى عربون للطلب ده ' + Math.round(total + ship).toLocaleString('en-US') + ' ج.م — لو العميل دفع لكذا طلب، وزّع المبلغ على كل طلب بسعره.';
+}
 function tsOrderWarnings(cur, next){
   const out = [];
   const total = parseFloat(next.finalPrice !== undefined ? next.finalPrice : cur.finalPrice) || 0;
@@ -498,6 +507,11 @@ async function tsSaveOrderEdit(o){
   const ch = tsOrderChanges(cur, wanted);
   if(!ch.count){ alert('لا يوجد أي تغيير في الطلب ' + o.orderId + ' لحفظه.'); return false; }
 
+  /* 🛡️ (1 ديسمبر) العربون مينفعش يزيد عن سعر الطلب الواحد (السعر + الشحن).
+     دفعة العميل على كذا طلب تتوزّع على كل طلب بسعره — مش تتحط كلها على
+     طلب واحد (شريف مصطفى: 13,775 على منتج سعره 1,550). السيرفر بيرفضها كمان. */
+  const depBlock = tsDepositOverPrice(cur, ch.fields);
+  if(depBlock){ alert('⛔ الطلب ' + o.orderId + ' لم يُحفظ:\n\n' + depBlock); return false; }
   const warns = tsOrderWarnings(cur, ch.fields);
   if(warns.length && !confirm('⚠️ قبل الحفظ — الطلب ' + o.orderId + ':\n\n' + warns.join('\n\n') + '\n\nهل تريد الحفظ على أي حال؟')){
     if(o.statusSelect && ch.fields.status !== undefined) o.statusSelect.value = cur.status || 'Pending Review';
