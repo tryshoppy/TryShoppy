@@ -512,6 +512,7 @@ function setRows(d){
   // 🔒 أي طلب خارج القاهرة/الجيزة/الشروق/مدينتي/العبور مابيظهرش خالص (شوف routeInZoneRow)
   // (1 ديسمبر — هيثم) الأدمن بيشوف طلبات المحافظات كمان (عشان يوزّعها على أرامكس ويشوف البوليصة)
   d = (d || []).filter(o => isAdminUser() || routeInZoneRow(o));
+  d.forEach(awbAutoAramex);
   if(d.some(o => o.courier !== undefined)){ SERVER_ASSIGN = true; try{ localStorage.setItem("ts_courier_v2", "1"); }catch(e){} }
   ROWS = d;
   const map = {};
@@ -1292,6 +1293,11 @@ function awbHtml(awb, st){
   return '<div class="awb">' + list.map(n => '<a href="https://www.aramex.com/express/track_results_multiple.aspx?ShipmentNumber=' + n + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📦 ' + n + ' ↗</a>').join("") +
     (st ? '<span' + (/deliver/i.test(st) ? ' class="ok"' : '') + '>' + tsEscapeHtml(awbStAr(st)) + '</span>' : '') + '</div>';
 }
+/* (1 ديسمبر — هيثم) طلب عليه بوليصة أرامكس ومش متوزّع → يتعرض متوزّع على أرامكس
+   (سكريبت AramexSync بيكتب "aramex" في عمود courier كمان) */
+function awbAutoAramex(o){
+  if(o && !String(o.courier || "").trim() && /\d{8,14}/.test(String(o.awb || ""))) o.courier = ARAMEX;
+}
 function awbStAr(st){   // أشهر حالات أرامكس بالعربي + التاريخ زي ما هو
   return String(st).replace(/^Shipment Record Created(\s*-\s*FULL)?/i, "🧾 اتعملت البوليصة").replace(/^Delivered/i, "✅ اتسلّمت")
     .replace(/^Out for Delivery/i, "🚚 خرجت للتوصيل").replace(/^Picked Up|^Collected/i, "📥 أرامكس استلمتها");
@@ -1447,7 +1453,7 @@ let REP = null, REP_OLD = false;
 async function repLoad(){
   const url = scriptURL + "?scope=courier&report=1&staffToken=" + encodeURIComponent(getStaffToken()) + "&_=" + Date.now();
   const d = await (await fetch(url, { redirect: "follow" })).json();
-  if(d && Array.isArray(d.report)){ REP = d.report; REP_OLD = false; return true; }
+  if(d && Array.isArray(d.report)){ REP = d.report; REP.forEach(awbAutoAramex); REP_OLD = false; return true; }
   REP_OLD = true; return false;
 }
 const REP_ST = { "Delivered": ["ok", "✅ اتسلّم"], "Shipped To You": ["go", "🚚 في الطريق"], "Arrived Cairo HUB": ["wait", "📦 في المكتب"], "On Hold": ["hold", "⏸️ مؤجل"] };
