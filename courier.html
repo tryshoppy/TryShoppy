@@ -1209,6 +1209,36 @@ function shipFreeOrders(bk){
   });
   return { n, orders };
 }
+/* 🔎 (1 ديسمبر) فلتر جوه الشحنة (للأدمن): مين معاه المحطة + الحالة — لكل شحنة لوحدها */
+let RT_F = {};   // bk → { who, st }
+function stopCourier(bk, s, l){
+  if(l.c){ const r = shipRows(l.c, bk).find(o => String(o.courier || "").trim()); if(r) return String(r.courier).trim(); if(shipRows(l.c, bk).length) return ""; }
+  const nm = normName(s.name);
+  const x = (REP || []).find(r => batchKey(r.arrivaldate) === bk && normName(r.customerName) === nm);
+  return x ? String(x.courier || "").trim() : "";
+}
+function stopPass(bk, s, l){
+  const f = RT_F[bk]; if(!f) return true;
+  if(f.st && (f.st === "done") !== !!l.done) return false;
+  if(!f.who) return true;
+  const c = stopCourier(bk, s, l);
+  if(f.who.indexOf("u:") === 0) return c.toLowerCase() === f.who.slice(2);
+  return repKind({ courier: c }) === f.who;
+}
+function rtSetF(bk, k, v){ RT_F[bk] = Object.assign({}, RT_F[bk], { [k]: v }); renderRoute(); }
+function rtFilterBar(bk, A, live){
+  const sh = SHIP.ships[bk], f = RT_F[bk] || {};
+  const cs = sh.stops.map((st, i) => stopCourier(bk, st, live[i]));
+  const kinds = {}; cs.forEach(c => { kinds[repKind({ courier: c })] = 1; });
+  const staff = [...new Set(cs.filter(c => repKind({ courier: c }) === "staff").map(c => c.toLowerCase()))].sort();
+  const o = (v, t) => '<option value="' + tsEscapeHtml(v) + '"' + (v === (f.who || "") ? ' selected' : '') + '>' + tsEscapeHtml(t) + '</option>';
+  return '<div class="cash-tools rt-f">' +
+    '<select onchange="rtSetF(\'' + A + '\',\'who\',this.value)">' + o("", "👥 الكل") +
+      (staff.length ? o("staff", "🛵 مناديبنا (كلهم)") : '') + staff.map(u => o("u:" + u, "👤 " + courierLabel(u))).join("") +
+      (kinds.aramex ? o("aramex", "📦 أرامكس") : '') + (kinds.pickup ? o("pickup", "🏬 Pick up") : '') +
+      (kinds.other ? o("other", "🚚 شركة أخرى") : '') + (kinds.none ? o("none", "⚪ مش متوزّع") : '') + '</select>' +
+    '<select onchange="rtSetF(\'' + A + '\',\'st\',this.value)">' + [["", "كل الحالات"], ["done", "✅ اتسلّم"], ["open", "⏳ لسه"]].map(a => '<option value="' + a[0] + '"' + (a[0] === (f.st || "") ? ' selected' : '') + '>' + a[1] + '</option>').join("") + '</select></div>';
+}
 /* ☑️ (1 ديسمبر) اختيار عملاء من جوه الشحنة وتوزيعهم مرة واحدة (للأدمن) */
 let SHIP_SEL = {};   // "bk|key" → true
 function shipSelKeys(bk){ return Object.keys(SHIP_SEL).filter(k => SHIP_SEL[k] && k.indexOf(bk + "|") === 0).map(k => k.slice(bk.length + 1)); }
@@ -1218,6 +1248,7 @@ function shipSelAll(bk, mode){   // mode: "all" | "free" | "none"
   sh.stops.forEach(st => {
     const c = CUSTOMERS.find(x => x.key === st.key), rows = shipRows(c, bk);
     if(!rows.length) return;
+    if(mode !== "none" && !stopPass(bk, st, routeLive(bk, st))) return;   // بيحدد اللي ظاهر بالفلتر بس
     SHIP_SEL[bk + "|" + st.key] = mode === "all" || (mode === "free" && rows.some(o => !String(o.courier || "").trim()));
   });
   renderRoute();
@@ -2007,6 +2038,7 @@ function renderRoute(){
       '<div class="rt-body">' +
         '<div class="rt-big"><button class="btn sort" onclick="routeResort(\'' + A + '\')">🔀 رتّب حسب الأقرب</button>' + startSel + '</div>';
     const FREE = ADMIN && SERVER_ASSIGN ? shipFreeOrders(bk) : { n: 0 };
+    if(ADMIN) h += rtFilterBar(bk, A, live);
     const SELN = ADMIN && SERVER_ASSIGN ? shipSelKeys(bk).length : 0;
     if(ADMIN && SERVER_ASSIGN){
       const lnk = (m, t) => '<button type="button" class="sel-l" onclick="shipSelAll(\'' + A + '\',\'' + m + '\')">' + t + '</button>';
@@ -2022,8 +2054,12 @@ function renderRoute(){
     }
     h += '<div class="rt-tot"><span>💰 تحصيل الشحنة</span><b>💵 ' + money(tot.cash) + '</b><b>📲 ' + money(tot.insta) + '</b><b class="all">= ' + money(tot.cash + tot.insta) + ' ج.م</b></div>';
     if(unsureN) h += '<div class="rt-warn">⚠️ <b>' + unsureN + ' محطة منطقتها مش مؤكدة</b> — اتحطت في الآخر. اختار المنطقة الصحيحة تحت كل واحدة (بتتحفظ للمرة الجاية).</div>';
+    const FILT = ADMIN && RT_F[bk] && (RT_F[bk].who || RT_F[bk].st);
+    const shownN = FILT ? sh.stops.filter((s, i) => stopPass(bk, s, live[i])).length : sh.stops.length;
+    if(FILT) h += '<div class="rt-hint" style="margin:0 0 8px">🔎 معروض ' + shownN + ' من ' + sh.stops.length + '</div>';
     h += sh.stops.map((s, i) => {
       const l = live[i], inf = routeInfo(s), K = tsJsAttr(s.key);
+      if(FILT && !stopPass(bk, s, l)) return '';
       const sure = inf.conf === "ok" || inf.conf === "manual";
       const st = l.done ? '✅ تم التسليم' : l.hold ? '⏸️ مؤجل' : '📦 ' + l.ready + ' جاهز';
       const showSel = !l.done && (!sure || ROUTE_EDIT === bk + "|" + s.key);
