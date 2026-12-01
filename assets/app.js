@@ -85,6 +85,39 @@ function tsUsTrackHtml(o){
   if(o.usTrackStatus) parts.push('<span style="color:' + (/✅/.test(o.usTrackStatus) ? '#047857' : '#64748B') + ';font-weight:700">' + tsEscapeHtml(o.usTrackStatus) + '</span>');
   return '<div class="ts-ustrk" style="display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:12px;margin-top:4px">🇺🇸 ' + parts.join("") + '</div>';
 }
+/* 🛵 (1 ديسمبر) التوصيل بواسطة مين — عمود courier (اسم المندوب / aramex / pickup / other:...)
+   + بوليصة أرامكس (عمود awb) لينك تتبع + آخر حالة (awbStatus). للعرض بس.
+   rows = أصناف الكارت (لو متجمّعة) أو [الطلب]. طلب عليه بوليصة ومش متوزّع = أرامكس. */
+function tsDeliveryHtml(rows){
+  rows = (rows || []).filter(Boolean);
+  const who = [], awbs = [];
+  let st = "";
+  rows.forEach(r => {
+    const awb = String(r.awb || "").split(/[,\s]+/).filter(x => /^\d{8,14}$/.test(x));
+    let c = String(r.courier || "").trim();
+    if(!c && awb.length) c = "aramex";
+    if(c && who.indexOf(c) === -1) who.push(c);
+    awb.forEach(n => { if(awbs.indexOf(n) === -1) awbs.push(n); });
+    if(r.awbStatus) st = String(r.awbStatus);
+  });
+  if(!who.length){
+    // وصل القاهرة/في الطريق للعميل ولسه محدش ماسكه → نبيّن إنه مش متوزّع
+    if(!rows.some(r => ["Arrived Cairo HUB", "Shipped To You", "On Hold"].indexOf(String(r.status || "").trim()) !== -1)) return "";
+    return '<div class="ts-deliv" style="font-size:12.5px;margin:6px 0;padding:6px 9px;border-radius:10px;background:#FEF2F2;color:#B91C1C;font-weight:800">⚪ التوصيل: لسه مش متوزّع على حد</div>';
+  }
+  const lbl = c => {
+    const l = c.toLowerCase();
+    if(l === "aramex") return "📦 أرامكس";
+    if(l === "pickup") return "🏬 استلام من المكتب";
+    if(l.indexOf("other:") === 0) return "🚚 " + (c.slice(6).trim() || "شركة أخرى");
+    return "🛵 المندوب " + c.charAt(0).toUpperCase() + c.slice(1);
+  };
+  const a = 'style="color:#B91C1C;font-weight:900;text-decoration:none;direction:ltr;unicode-bidi:isolate;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:1px 7px" target="_blank" rel="noopener noreferrer"';
+  const links = awbs.map(n => '<a ' + a + ' href="https://www.aramex.com/express/track_results_multiple.aspx?ShipmentNumber=' + n + '">' + n + ' ↗</a>').join("");
+  const stTxt = st ? '<span style="color:' + (/deliver/i.test(st) ? '#047857' : '#64748B') + ';font-weight:700;font-size:11.5px">' + tsEscapeHtml(st) + '</span>' : "";
+  return '<div class="ts-deliv" style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12.5px;margin:6px 0;padding:6px 9px;border-radius:10px;background:#F1F5F9;color:#0F172A">' +
+    '<b style="color:#475569">التوصيل بواسطة:</b> <b>' + tsEscapeHtml(who.map(lbl).join(" + ")) + '</b>' + links + stTxt + '</div>';
+}
 /* 🔒 نفس فكرة tsEscapeHtml، بس مخصصة للقيم اللي بتتحط جوه
    onclick="fn('${value}')" (زي printLabel(phone, order) في
    Dashboard945/DashboardMob2) — سياق مزدوج: نص JS جوه quotes
