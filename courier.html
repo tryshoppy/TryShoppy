@@ -510,7 +510,8 @@ function custKey(o){ return normPhone(o.phone) || ("name:" + normName(o.customer
 let SERVER_ASSIGN = false;
 function setRows(d){
   // 🔒 أي طلب خارج القاهرة/الجيزة/الشروق/مدينتي/العبور مابيظهرش خالص (شوف routeInZoneRow)
-  d = (d || []).filter(routeInZoneRow);
+  // (1 ديسمبر — هيثم) الأدمن بيشوف طلبات المحافظات كمان (عشان يوزّعها على أرامكس ويشوف البوليصة)
+  d = (d || []).filter(o => isAdminUser() || routeInZoneRow(o));
   if(d.some(o => o.courier !== undefined)){ SERVER_ASSIGN = true; try{ localStorage.setItem("ts_courier_v2", "1"); }catch(e){} }
   ROWS = d;
   const map = {};
@@ -1222,6 +1223,8 @@ function stopPass(bk, s, l){
   if(f.st && (f.st === "done") !== !!l.done) return false;
   if(!f.who) return true;
   const c = stopCourier(bk, s, l);
+  if(f.who === "out") return stopOut(s);
+  if(f.who === "in") return !stopOut(s);
   if(f.who.indexOf("u:") === 0) return c.toLowerCase() === f.who.slice(2);
   return repKind({ courier: c }) === f.who;
 }
@@ -1236,7 +1239,8 @@ function rtFilterBar(bk, A, live){
     '<select onchange="rtSetF(\'' + A + '\',\'who\',this.value)">' + o("", "👥 الكل") +
       (staff.length ? o("staff", "🛵 مناديبنا (كلهم)") : '') + staff.map(u => o("u:" + u, "👤 " + courierLabel(u))).join("") +
       (kinds.aramex ? o("aramex", "📦 أرامكس") : '') + (kinds.pickup ? o("pickup", "🏬 Pick up") : '') +
-      (kinds.other ? o("other", "🚚 شركة أخرى") : '') + (kinds.none ? o("none", "⚪ مش متوزّع") : '') + '</select>' +
+      (kinds.other ? o("other", "🚚 شركة أخرى") : '') + (kinds.none ? o("none", "⚪ مش متوزّع") : '') +
+      (sh.stops.some(stopOut) ? o("in", "🏙️ القاهرة والجيزة") + o("out", "🌍 المحافظات") : '') + '</select>' +
     '<select onchange="rtSetF(\'' + A + '\',\'st\',this.value)">' + [["", "كل الحالات"], ["done", "✅ اتسلّم"], ["open", "⏳ لسه"]].map(a => '<option value="' + a[0] + '"' + (a[0] === (f.st || "") ? ' selected' : '') + '>' + a[1] + '</option>').join("") + '</select></div>';
 }
 /* ☑️ (1 ديسمبر) اختيار عملاء من جوه الشحنة وتوزيعهم مرة واحدة (للأدمن) */
@@ -1761,6 +1765,8 @@ function shipLabel(raw){
 }
 function routeStartArea(){ const i = ROUTE_AREAS.findIndex(a => a[0] === (SHIP && SHIP.start)); return i === -1 ? ROUTE_AREAS.findIndex(a => a[0] === ROUTE_DEFAULT_START) : i; }
 function routeInfo(s){ return routeAreaInfo(s.addr, s.gov, s.key); }
+/** 🌍 محطة خارج القاهرة/الجيزة (بتظهر للأدمن بس — بتتشحن مع شركة شحن) */
+function stopOut(s){ return !routeInZoneRow({ governorate: s.gov, address: s.addr }); }
 function routeSure(s){ const c = routeInfo(s).conf; return c === "ok" || c === "manual"; }
 
 /** صفوف العميل الجاهزة في شحنة معينة */
@@ -1966,7 +1972,7 @@ function routeMark(key, kind){
 /** 🧭 Google Maps بالترتيب — لحد 10 محطات في الرحلة، والباقي رحلات ورا بعض */
 function routeMapsLegs(bk){
   const sh = SHIP.ships[bk];
-  const left = sh.stops.filter(s => { const l = routeLive(bk, s); return !l.done && !l.hold && routeSure(s); });
+  const left = sh.stops.filter(s => { const l = routeLive(bk, s); return !l.done && !l.hold && !stopOut(s) && routeSure(s); });
   const q = s => [s.addr, ROUTE_AREAS[routeInfo(s).area][0], s.gov, "مصر"].filter(Boolean).join(" ");
   const legs = [];
   let origin = SHIP.start + " القاهرة مصر";
@@ -2030,7 +2036,7 @@ function renderRoute(){
     const live = sh.stops.map(s => routeLive(bk, s));
     const doneN = live.filter(l => l.done).length;
     const next = live.findIndex(l => !l.done && !l.hold);
-    const unsureN = sh.stops.filter((s, i) => !live[i].done && !routeSure(s)).length;
+    const unsureN = sh.stops.filter((s, i) => !live[i].done && !stopOut(s) && !routeSure(s)).length;
     const open = SHIP.open[bk] === true;
     let h = '<div class="route' + (open ? ' open' : '') + '">' +
       '<div class="rt-head" onclick="routeToggle(\'' + A + '\')"><b>🚚 شحنة ' + tsEscapeHtml(sh.label) + '</b>' +
@@ -2060,17 +2066,18 @@ function renderRoute(){
     h += sh.stops.map((s, i) => {
       const l = live[i], inf = routeInfo(s), K = tsJsAttr(s.key);
       if(FILT && !stopPass(bk, s, l)) return '';
-      const sure = inf.conf === "ok" || inf.conf === "manual";
+      const OUT = stopOut(s);
+      const sure = OUT || inf.conf === "ok" || inf.conf === "manual";
       const st = l.done ? '✅ تم التسليم' : l.hold ? '⏸️ مؤجل' : '📦 ' + l.ready + ' جاهز';
-      const showSel = !l.done && (!sure || ROUTE_EDIT === bk + "|" + s.key);
+      const showSel = !l.done && !OUT && (!sure || ROUTE_EDIT === bk + "|" + s.key);
       return '<div class="stop' + (l.done ? ' done' : l.hold ? ' hold' : '') + (i === next ? ' next' : '') + (!sure && !l.done ? ' unsure' : '') + '">' +
         '<span class="n">' + (l.done ? '✓' : i + 1) + '</span>' +
         '<div class="stop-b">' +
-          (l.done ? '' : '<div class="stop-area">' + routeAreaTag(inf, sure ? 'routeEditArea(\'' + A + '\',\'' + K + '\')' : '') + '</div>') +
+          (l.done ? '' : '<div class="stop-area">' + (OUT ? '<span class="area" style="background:#EEF2FF;color:#3730A3">🌍 ' + tsEscapeHtml(s.gov || "محافظة تانية") + '</span>' : routeAreaTag(inf, sure ? 'routeEditArea(\'' + A + '\',\'' + K + '\')' : '')) + '</div>') +
           '<div class="stop-nm" onclick="routeOpen(\'' + A + '\',\'' + K + '\')">' + tsEscapeHtml(s.name || "(بدون اسم)") + '</div>' +
           '<div class="stop-s">' + (ADMIN && SERVER_ASSIGN && !l.done && l.c ? '<input type="checkbox" class="stop-ck"' + (SHIP_SEL[bk + "|" + s.key] ? ' checked' : '') + ' onclick="event.stopPropagation()" onchange="shipSel(\'' + A + '\',\'' + K + '\',this.checked)">' : '') + '<span>' + st + '</span>' + (ADMIN && !l.done ? shipWho(bk, l.c) : '') + '</div>' +
           (l.c ? rowsAwb(l.c.rows.filter(o => batchKey(o.arrivaldate) === bk)) : '') +
-          (!l.done && inf.conf === "warn" ? '<div class="stop-why">' + tsEscapeHtml(inf.why) + '</div>' : '') +
+          (!l.done && !OUT && inf.conf === "warn" ? '<div class="stop-why">' + tsEscapeHtml(inf.why) + '</div>' : '') +
           (l.done ? '' : '<div class="stop-addr" onclick="routeOpen(\'' + A + '\',\'' + K + '\')">📍 ' + tsEscapeHtml([s.addr, s.gov].filter(Boolean).join(" — ") || "بدون عنوان") + '</div>') +
           (showSel ? routeAreaSelect(bk, s.key, inf) : '') +
         '</div>' +
