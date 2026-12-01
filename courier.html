@@ -242,6 +242,16 @@ button,input,select{font:inherit;color:inherit}
 .cash-r{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
 .cash-r:last-child{border-bottom:0}.cash-r span{color:var(--ink-2)}.cash-r small{display:block;color:var(--ink-3);font-size:11.5px}
 .cash-r b{white-space:nowrap}
+.rep-r{padding:8px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.rep-r:last-child{border-bottom:0}
+.rep-top{display:flex;justify-content:space-between;gap:8px}.rep-top b{white-space:nowrap}
+.rep-top small{display:block;color:var(--ink-3);font-size:11.5px;font-weight:700}
+.rep-m{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.rep-m i{font-style:normal;font-size:11.5px;font-weight:800;border-radius:8px;padding:2px 7px;background:#F1F3F8;color:var(--ink-2)}
+.rep-m i.of{background:#EAF0FF;color:#1D4ED8}.rep-m i.ca{background:var(--ok-wash);color:var(--ok)}
+.rep-m i.in{background:#F3E8FF;color:#7C3AED}.rep-m i.du{background:#FFF1E6;color:#C2410C}
+.rep-st{font-size:11px;font-weight:900;border-radius:999px;padding:1px 7px;margin-inline-start:4px}
+.rep-st.ok{background:var(--ok-wash);color:var(--ok)}.rep-st.go{background:#E0F2FE;color:#0369A1}.rep-st.wait{background:#F1F3F8;color:var(--ink-2)}.rep-st.hold{background:#FEF3C7;color:#92400E}
 .mine{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;padding:6px 12px}
 .mine-h{display:flex;align-items:center;gap:8px;font-weight:900;font-size:15px;padding:8px 0}
 .mine-h small{flex:1;font-size:12px;color:var(--ink-3)}
@@ -1305,6 +1315,7 @@ async function cashLoad(){
   if(CASH_BUSY) return;
   CASH_BUSY = true; renderCash();
   try{
+    if(isAdminUser() && !REP_OLD && await repLoad()){ CASH = CASH || []; CASH_BUSY = false; renderCash(); return; }
     const url = scriptURL + "?scope=courier&cash=1&staffToken=" + encodeURIComponent(getStaffToken()) + "&_=" + Date.now();
     const d = await (await fetch(url, { redirect: "follow" })).json();
     if(d && Array.isArray(d.cash)){ CASH = d.cash; CASH_OLD = false; }
@@ -1312,6 +1323,66 @@ async function cashLoad(){
     else throw new Error("bad");
   }catch(e){ toast("err", "⚠️ تعذّر تحميل التحصيل — جرّب تاني"); }
   CASH_BUSY = false; renderCash();
+}
+/* 📊 (V24.5) تقرير الأدمن — scope=courier&report=1: كل طلب متوزّع (حتى المسلَّم)
+   بالفلوس: الإجمالي، من طرفنا (عربون/تحويل قبل الاستلام = العربون − تحصيل المندوب)،
+   المندوب 💵/📲، والباقي. من أي جهاز — من الشيت مباشرة. */
+let REP = null, REP_OLD = false;
+async function repLoad(){
+  const url = scriptURL + "?scope=courier&report=1&staffToken=" + encodeURIComponent(getStaffToken()) + "&_=" + Date.now();
+  const d = await (await fetch(url, { redirect: "follow" })).json();
+  if(d && Array.isArray(d.report)){ REP = d.report; REP_OLD = false; return true; }
+  REP_OLD = true; return false;
+}
+const REP_ST = { "Delivered": ["ok", "✅ اتسلّم"], "Shipped To You": ["go", "🚚 في الطريق"], "Arrived Cairo HUB": ["wait", "📦 في المكتب"], "On Hold": ["hold", "⏸️ مؤجل"] };
+function repGroups(){
+  const g = {};
+  (REP || []).filter(x => !CASH_WHO || x.courier === CASH_WHO || (x.collections || []).some(c => c.courier === CASH_WHO)).forEach(x => {
+    const bk = batchKey(x.arrivaldate);
+    (g[bk] = g[bk] || { bk, label: shipLabel(x.arrivaldate), v: arrValue(x.arrivaldate), rows: [] }).rows.push(x);
+  });
+  return Object.values(g).map(gp => {
+    gp.rows.forEach(x => {
+      x._cash = (x.collections || []).reduce((t, c) => t + (c.cash || 0), 0);
+      x._insta = (x.collections || []).reduce((t, c) => t + (c.insta || 0), 0);
+      x._unk = (x.collections || []).some(c => !c.known && c.amount);
+    });
+    const sum = f => gp.rows.reduce((t, x) => t + f(x), 0);
+    gp.total = sum(x => x.total); gp.office = sum(x => x.office); gp.cash = sum(x => x._cash); gp.insta = sum(x => x._insta);
+    gp.due = sum(x => Math.max(0, x.due)); gp.done = gp.rows.filter(x => x.status === "Delivered").length;
+    gp.rows.sort((a, b) => (a.status === "Delivered") - (b.status === "Delivered") || String(a.deliveredAt).localeCompare(String(b.deliveredAt)));
+    return gp;
+  }).sort((a, b) => (b.v || 0) - (a.v || 0));
+}
+function repRow(x){
+  const st = REP_ST[x.status] || ["wait", x.status || "—"];
+  const sub = [x.order, x.courier ? (isExternal(x.courier) ? courierLabel(x.courier) : '👤 ' + courierLabel(x.courier)) : '⚪ مش متوزّع',
+    x.status === "Delivered" && x.deliveredAt ? 'اتسلّم ' + x.deliveredAt.slice(5) + (x.deliveredBy && x.deliveredBy !== x.courier ? ' (' + courierLabel(x.deliveredBy) + ')' : '') : ''].filter(Boolean).join(' · ');
+  const offLog = (x.officeLog || []).map(l => l.time.slice(5) + ' ' + (l.who || '') + ': ' + money(l.from) + ' ← ' + money(l.to)).join(' | ');
+  return '<div class="rep-r"><div class="rep-top"><span>' + tsEscapeHtml(x.customerName || "—") + '<span class="rep-st ' + st[0] + '">' + tsEscapeHtml(st[1]) + '</span>' +
+      '<small>' + tsEscapeHtml(sub) + '</small></span><b class="mono">' + money(x.total) + '</b></div>' +
+    '<div class="rep-m">' +
+      (x.office ? '<i class="of"' + (offLog ? ' title="' + tsEscapeHtml(offLog) + '"' : '') + '>🏢 من طرفنا ' + money(x.office) + '</i>' : '') +
+      (x._cash ? '<i class="ca">💵 كاش ' + money(x._cash) + (x._unk ? ' ❔' : '') + '</i>' : '') +
+      (x._insta ? '<i class="in">📲 تحويل ' + money(x._insta) + '</i>' : '') +
+      ((x.collections || []).length && !x._cash && !x._insta ? '<i>المندوب حصّل 0</i>' : '') +
+      (x.due > 0.5 ? '<i class="du">⏳ باقي ' + money(x.due) + '</i>' : x.due < -0.5 ? '<i class="du">⚠️ مدفوع زيادة ' + money(-x.due) + '</i>' : '') +
+    '</div>' + (offLog ? '<small style="display:block;color:var(--ink-3);font-size:11px;margin-top:3px">🏢 ' + tsEscapeHtml(offLog) + '</small>' : '') + '</div>';
+}
+function renderReport(){
+  const gs = repGroups();
+  if(!gs.length) return '<div class="mine-empty">مفيش طلبات موزّعة في آخر 120 يوم.</div>';
+  return gs.map(gp => {
+    const A = tsJsAttr(gp.bk), open = !!CASH_SH[gp.bk];
+    return '<div class="cash-sh' + (open ? ' open' : '') + '">' +
+      '<div class="cash-sh-h" onclick="cashShToggle(\'' + A + '\')"><div class="t"><span>🚚 شحنة ' + tsEscapeHtml(gp.label) + '</span><small>اتسلّم ' + gp.done + ' من ' + gp.rows.length + ' ' + (open ? '▲' : '▼') + '</small></div>' +
+        '<span>💰 الإجمالي</span><b style="color:var(--ink)">' + money(gp.total) + '</b>' +
+        '<span>🏢 من طرفنا</span><b style="color:#1D4ED8">' + money(gp.office) + '</b>' +
+        '<span style="flex:1 0 100%;height:0"></span>' +
+        '<span>💵 كاش المندوب</span><b>' + money(gp.cash) + '</b><span>📲 تحويل</span><b style="color:#7C3AED">' + money(gp.insta) + '</b>' +
+        (gp.due > 0.5 ? '<b class="all" style="color:#C2410C">⏳ باقي ' + money(gp.due) + '</b>' : '<b class="all">✔️ مفيش باقي</b>') + '</div>' +
+      '<div class="cash-rows">' + gp.rows.map(repRow).join("") + '</div></div>';
+  }).join("");
 }
 function cashToggle(){ CASH_OPEN = !CASH_OPEN; if(CASH_OPEN && !CASH) cashLoad(); else renderCash(); }
 function cashShToggle(bk){ CASH_SH[bk] = !CASH_SH[bk]; renderCash(); }
@@ -1347,14 +1418,15 @@ function renderCash(){
   const box = document.getElementById("cashBox");
   if(!box) return;
   const ADMIN = isAdminUser();
-  let h = '<div class="mine"><div class="cash-h" onclick="cashToggle()"><b>💵 كاش الشحنات</b><small>' +
-    (ADMIN ? 'كل المناديب' : 'اللي حصّلته من كل شحنة') + '</small><span>' + (CASH_OPEN ? '▲' : '▼') + '</span></div>';
+  let h = '<div class="mine"><div class="cash-h" onclick="cashToggle()"><b>' + (ADMIN ? '📊 تقرير الشحنات' : '💵 كاش الشحنات') + '</b><small>' +
+    (ADMIN ? 'كل الشحنات — المسلَّم والفلوس' : 'اللي حصّلته من كل شحنة') + '</small><span>' + (CASH_OPEN ? '▲' : '▼') + '</span></div>';
   if(CASH_OPEN){
-    const whos = [...new Set((CASH || []).map(x => x.courier).filter(Boolean))].sort();
+    const whos = [...new Set((REP ? REP.map(x => x.courier).filter(c => c && !isExternal(c)) : (CASH || []).map(x => x.courier)).filter(Boolean))].sort();
     h += '<div class="cash-tools">' +
       (ADMIN && whos.length > 1 ? '<select onchange="cashSetWho(this.value)"><option value="">👥 كل المناديب</option>' +
         whos.map(w => '<option value="' + tsEscapeHtml(w) + '"' + (w === CASH_WHO ? ' selected' : '') + '>👤 ' + tsEscapeHtml(courierLabel(w)) + '</option>').join("") + '</select>' : '') +
       '<button onclick="cashLoad()">' + (CASH_BUSY ? '⏳ جارٍ التحميل…' : '🔄 تحديث') + '</button></div>';
+    if(ADMIN && REP){ box.innerHTML = h + renderReport() + '</div>'; return; }
     if(CASH_OLD) h += '<div class="rt-warn">⚠️ السيرفر لسه ماتحدّثش (V24.4) — دي أرقام الموبايل ده بس من 11 نوفمبر.</div>';
     const gs = CASH ? cashGroups() : [];
     if(CASH && !gs.length) h += '<div class="mine-empty">مفيش تحصيل متسجّل في آخر 120 يوم.</div>';
