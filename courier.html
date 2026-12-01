@@ -252,6 +252,12 @@ button,input,select{font:inherit;color:inherit}
 .rep-m i.in{background:#F3E8FF;color:#7C3AED}.rep-m i.du{background:#FFF1E6;color:#C2410C}
 .rep-st{font-size:11px;font-weight:900;border-radius:999px;padding:1px 7px;margin-inline-start:4px}
 .rep-st.ok{background:var(--ok-wash);color:var(--ok)}.rep-st.go{background:#E0F2FE;color:#0369A1}.rep-st.wait{background:#F1F3F8;color:var(--ink-2)}.rep-st.hold{background:#FEF3C7;color:#92400E}
+.sel-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1.5px dashed var(--line);border-radius:12px;padding:8px 10px;margin-bottom:10px;font-size:13px}
+.sel-bar.on{border-style:solid;border-color:#2563EB;background:#EFF4FF}
+.sel-bar .who-sel{margin-inline-start:auto}
+.sel-ls{flex:1 0 100%;display:flex;gap:12px}
+.sel-l{background:none;border:0;padding:0;font:inherit;font-size:12.5px;font-weight:800;color:#2563EB;cursor:pointer;text-decoration:underline}
+.stop-ck{width:22px;height:22px;accent-color:#2563EB;flex:none;cursor:pointer}
 .mine{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;padding:6px 12px}
 .mine-h{display:flex;align-items:center;gap:8px;font-weight:900;font-size:15px;padding:8px 0}
 .mine-h small{flex:1;font-size:12px;color:var(--ink-3)}
@@ -1200,6 +1206,35 @@ function shipFreeOrders(bk){
   });
   return { n, orders };
 }
+/* ☑️ (1 ديسمبر) اختيار عملاء من جوه الشحنة وتوزيعهم مرة واحدة (للأدمن) */
+let SHIP_SEL = {};   // "bk|key" → true
+function shipSelKeys(bk){ return Object.keys(SHIP_SEL).filter(k => SHIP_SEL[k] && k.indexOf(bk + "|") === 0).map(k => k.slice(bk.length + 1)); }
+function shipSel(bk, key, on){ SHIP_SEL[bk + "|" + key] = on; renderRoute(); }
+function shipSelAll(bk, mode){   // mode: "all" | "free" | "none"
+  const sh = SHIP.ships[bk]; if(!sh) return;
+  sh.stops.forEach(st => {
+    const c = CUSTOMERS.find(x => x.key === st.key), rows = shipRows(c, bk);
+    if(!rows.length) return;
+    SHIP_SEL[bk + "|" + st.key] = mode === "all" || (mode === "free" && rows.some(o => !String(o.courier || "").trim()));
+  });
+  renderRoute();
+}
+async function shipAssignSel(bk, to){
+  if(busy) return renderRoute();
+  const keys = shipSelKeys(bk);
+  const custs = keys.map(k => CUSTOMERS.find(x => x.key === k)).filter(Boolean);
+  const orders = [].concat(...custs.map(c => shipRows(c, bk).map(o => String(o.order))));
+  if(!orders.length) return renderRoute();
+  if(to === "__none") to = ""; else { to = resolveTarget(to); if(!to) return renderRoute(); }
+  const ok = await confirmSheet(to ? "✅ توزيع المحدد" : "↩️ إلغاء التوزيع",
+    '<b>' + custs.length + '</b> عميل (' + orders.length + ' طلب) من شحنة ' + tsEscapeHtml(SHIP.ships[bk].label) + (to ? ' ← <b>' + tsEscapeHtml(courierLabel(to)) + '</b>' : ' — مش هيظهروا لأي مندوب'), "تأكيد");
+  if(!ok) return renderRoute();
+  const r = await assignOrders(orders, to);
+  if(!r) return renderRoute();
+  keys.forEach(k => { delete SHIP_SEL[bk + "|" + k]; });
+  toast("ok", (to ? "✅ اتوزّع " : "↩️ اتلغى توزيع ") + r.updated + " طلب" + (to ? " على " + tsEscapeHtml(courierLabel(to)) : ""), 3000);
+  loadData(false);
+}
 async function shipAssignFree(bk, to){
   if(busy) return renderRoute();
   const f = shipFreeOrders(bk);
@@ -1953,8 +1988,14 @@ function renderRoute(){
       '<div class="rt-body">' +
         '<div class="rt-big"><button class="btn sort" onclick="routeResort(\'' + A + '\')">🔀 رتّب حسب الأقرب</button>' + startSel + '</div>';
     const FREE = ADMIN && SERVER_ASSIGN ? shipFreeOrders(bk) : { n: 0 };
-    if(FREE.n) h += '<div class="rt-warn" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">⚪ <b>' + FREE.n + ' عميل مش متوزّع</b>' +
-      '<select class="who-sel" style="margin-inline-start:auto" onchange="shipAssignFree(\'' + A + '\',this.value)"><option value="" selected disabled>👥 وزّعهم كلهم على…</option>' + assignTargets("") + '</select></div>';
+    const SELN = ADMIN && SERVER_ASSIGN ? shipSelKeys(bk).length : 0;
+    if(ADMIN && SERVER_ASSIGN){
+      const lnk = (m, t) => '<button type="button" class="sel-l" onclick="shipSelAll(\'' + A + '\',\'' + m + '\')">' + t + '</button>';
+      h += '<div class="sel-bar' + (SELN ? ' on' : '') + '">' +
+        (SELN ? '<b>☑️ ' + SELN + ' محدد</b><select class="who-sel" onchange="shipAssignSel(\'' + A + '\',this.value)"><option value="" selected disabled>✅ وزّع المحدد على…</option>' + assignTargets("") + '<option value="__none">↩️ إلغاء التوزيع</option></select>' + lnk("none", "✕ إلغاء التحديد")
+              : (FREE.n ? '<b style="color:var(--warn)">⚪ ' + FREE.n + ' مش متوزّع</b>' : '<b>☑️ اختار عملاء للتوزيع</b>')) +
+        '<div class="sel-ls">' + lnk("all", "حدد الكل") + (FREE.n ? lnk("free", "حدد غير الموزّع") : '') + '</div></div>';
+    }
     let tot = shipTotals(bk);
     if(ADMIN && REP){   // الأدمن: من السيرفر (كل الأجهزة)
       const cs = REP.filter(x => batchKey(x.arrivaldate) === bk).flatMap(x => x.collections || []);
@@ -1972,7 +2013,7 @@ function renderRoute(){
         '<div class="stop-b">' +
           (l.done ? '' : '<div class="stop-area">' + routeAreaTag(inf, sure ? 'routeEditArea(\'' + A + '\',\'' + K + '\')' : '') + '</div>') +
           '<div class="stop-nm" onclick="routeOpen(\'' + A + '\',\'' + K + '\')">' + tsEscapeHtml(s.name || "(بدون اسم)") + '</div>' +
-          '<div class="stop-s"><span>' + st + '</span>' + (ADMIN && !l.done ? shipWho(bk, l.c) : '') + '</div>' +
+          '<div class="stop-s">' + (ADMIN && SERVER_ASSIGN && !l.done && l.c ? '<input type="checkbox" class="stop-ck"' + (SHIP_SEL[bk + "|" + s.key] ? ' checked' : '') + ' onclick="event.stopPropagation()" onchange="shipSel(\'' + A + '\',\'' + K + '\',this.checked)">' : '') + '<span>' + st + '</span>' + (ADMIN && !l.done ? shipWho(bk, l.c) : '') + '</div>' +
           (!l.done && inf.conf === "warn" ? '<div class="stop-why">' + tsEscapeHtml(inf.why) + '</div>' : '') +
           (l.done ? '' : '<div class="stop-addr" onclick="routeOpen(\'' + A + '\',\'' + K + '\')">📍 ' + tsEscapeHtml([s.addr, s.gov].filter(Boolean).join(" — ") || "بدون عنوان") + '</div>') +
           (showSel ? routeAreaSelect(bk, s.key, inf) : '') +
