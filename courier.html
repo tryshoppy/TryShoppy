@@ -336,7 +336,7 @@ input[type=checkbox]{min-width:24px;min-height:24px}
 
   <div class="wrap">
     <div class="today" onclick="document.getElementById('todayList').classList.toggle('open')">
-      <span>💵 كاش معك اليوم</span>
+      <span id="todayLbl">💵 كاش معك اليوم</span>
       <b id="todaySum">0</b><small style="color:var(--ink-3);font-weight:800">ج.م</small>
       <span class="ti">📲 تحويل <b id="todayInsta" class="mono">0</b></span>
     </div>
@@ -444,7 +444,8 @@ function showApp(){
   if(localStorage.getItem("ts_courier_v2") === "1") SERVER_ASSIGN = true;
   loadAssignStaff();
   loadData(true);
-  if(isAdminUser()) repLoad().then(ok => { if(ok){ renderRoute(); renderCash(); } }).catch(() => {});
+  if(isAdminUser()) repLoad().then(ok => { if(ok){ renderRoute(); renderCash(); renderToday(); } }).catch(() => {});
+  else cashLoad();   // (1 ديسمبر — هيثم) تحصيل كل شحنة من السيرفر لكل الأيام — نفس رقم الأدمن
   setTimeout(() => document.getElementById("q").focus(), 150);
 }
 
@@ -1405,6 +1406,20 @@ function shipTotals(bk){
   return { n: v.length, cash: v.reduce((t, x) => t + (x.cash || 0), 0), insta: v.reduce((t, x) => t + (x.insta || 0), 0) };
 }
 function renderToday(){
+  // (1 ديسمبر — هيثم) الحساب آخر الشحنة مش آخر اليوم: الكارت فوق = اللي معاك من الشحنات اللي عندك (كل الأيام)
+  const bks = SHIP && SHIP.ships ? Object.keys(SHIP.ships) : [];
+  const tots = bks.map(bk => ({ bk, t: srvShipTot(bk) })).filter(x => x.t);
+  if(tots.length || (bks.length && srvShipTot("__none") !== null)){
+    const c = tots.reduce((s, x) => s + x.t.cash, 0), ins = tots.reduce((s, x) => s + x.t.insta, 0);
+    document.getElementById("todayLbl").textContent = "💵 كاش معاك في الشحنات";
+    document.getElementById("todaySum").textContent = money(c);
+    document.getElementById("todayInsta").textContent = money(ins);
+    tots.sort((a, b) => (SHIP.ships[b.bk].v || 0) - (SHIP.ships[a.bk].v || 0));
+    document.getElementById("todayList").innerHTML = tots.map(x => '<div><span>🚚 شحنة ' + tsEscapeHtml(SHIP.ships[x.bk].label) + '</span><b class="mono">💵 ' + money(x.t.cash) + (x.t.insta ? ' + 📲 ' + money(x.t.insta) : '') + '</b></div>').join("") +
+      '<div><span style="color:var(--ink-3)">من السيرفر — كل اللي اتسلّم في الشحنة من أول يوم</span></div>';
+    return;
+  }
+  document.getElementById("todayLbl").textContent = "💵 كاش معك اليوم";
   let log = [];
   try{ log = JSON.parse(localStorage.getItem(todayKey()) || "[]"); }catch(e){}
   // 💵 الكاش اللي في إيد المندوب (يسلّمه آخر اليوم) منفصل عن 📲 اللي اتحوّل على حسابنا
@@ -1437,14 +1452,23 @@ async function cashLoad(){
   if(CASH_BUSY) return;
   CASH_BUSY = true; renderCash();
   try{
-    if(isAdminUser() && !REP_OLD && await repLoad()){ CASH = CASH || []; CASH_BUSY = false; renderCash(); return; }
+    if(isAdminUser() && !REP_OLD && await repLoad()){ CASH = CASH || []; CASH_BUSY = false; renderCash(); renderRoute(); renderToday(); return; }
     const url = scriptURL + "?scope=courier&cash=1&staffToken=" + encodeURIComponent(getStaffToken()) + "&_=" + Date.now();
     const d = await (await fetch(url, { redirect: "follow" })).json();
     if(d && Array.isArray(d.cash)){ CASH = d.cash; CASH_OLD = false; }
     else if(Array.isArray(d)){ CASH_OLD = true; CASH = []; }
     else throw new Error("bad");
   }catch(e){ toast("err", "⚠️ تعذّر تحميل التحصيل — جرّب تاني"); }
-  CASH_BUSY = false; renderCash();
+  CASH_BUSY = false; renderCash(); renderRoute(); renderToday();
+}
+/* 💰 تحصيل شحنة كاملة (كل الأيام) من السيرفر: الأدمن من التقرير، المندوب من سجل تحصيله.
+   null = لسه مااتحمّلش (نرجع لسجل الجهاز) */
+function srvShipTot(bk){
+  let cs = null;
+  if(isAdminUser() && REP) cs = REP.filter(x => batchKey(x.arrivaldate) === bk).flatMap(x => x.collections || []);
+  else if(!isAdminUser() && CASH && !CASH_OLD) cs = CASH.filter(x => batchKey(x.arrivaldate) === bk);
+  if(!cs) return null;
+  return { n: cs.length, cash: cs.reduce((t, c) => t + (c.cash || 0), 0), insta: cs.reduce((t, c) => t + (c.insta || 0), 0) };
 }
 /* 📊 (V24.5) تقرير الأدمن — scope=courier&report=1: كل طلب متوزّع (حتى المسلَّم)
    بالفلوس: الإجمالي، من طرفنا (عربون/تحويل قبل الاستلام = العربون − تحصيل المندوب)،
@@ -2084,11 +2108,7 @@ function renderRoute(){
               : (FREE.n ? '<b style="color:var(--warn)">⚪ ' + FREE.n + ' مش متوزّع</b>' : '<b>☑️ اختار عملاء للتوزيع</b>')) +
         '<div class="sel-ls">' + lnk("all", "حدد الكل") + (FREE.n ? lnk("free", "حدد غير الموزّع") : '') + '</div></div>';
     }
-    let tot = shipTotals(bk);
-    if(ADMIN && REP){   // الأدمن: من السيرفر (كل الأجهزة)
-      const cs = REP.filter(x => batchKey(x.arrivaldate) === bk).flatMap(x => x.collections || []);
-      tot = { n: cs.length, cash: cs.reduce((t, c) => t + (c.cash || 0), 0), insta: cs.reduce((t, c) => t + (c.insta || 0), 0) };
-    }
+    const tot = srvShipTot(bk) || shipTotals(bk);   // من السيرفر (كل الأيام وكل الأجهزة)
     h += '<div class="rt-tot"><span>💰 تحصيل الشحنة</span><b>💵 ' + money(tot.cash) + '</b><b>📲 ' + money(tot.insta) + '</b><b class="all">= ' + money(tot.cash + tot.insta) + ' ج.م</b></div>';
     if(unsureN) h += '<div class="rt-warn">⚠️ <b>' + unsureN + ' محطة منطقتها مش مؤكدة</b> — اتحطت في الآخر. اختار المنطقة الصحيحة تحت كل واحدة (بتتحفظ للمرة الجاية).</div>';
     const FILT = ADMIN && RT_F[bk] && (RT_F[bk].who || RT_F[bk].st);
