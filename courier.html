@@ -1631,6 +1631,8 @@ function routeLoad(){
   try{ SHIP = JSON.parse(localStorage.getItem(routeKey()) || "null"); }catch(e){ SHIP = null; }
   if(!SHIP || typeof SHIP !== "object" || !SHIP.ships) SHIP = { start: ROUTE_DEFAULT_START, open: {}, ships: {} };
   if(!SHIP.open) SHIP.open = {};
+  // 📁 (1 ديسمبر) الشحنات بتظهر مقفولة — بنمسح حالة الفتح القديمة مرة واحدة
+  if(!SHIP.collapsedV1){ SHIP.open = {}; SHIP.collapsedV1 = 1; }
   try{ localStorage.removeItem("ts_courier_route_" + (localStorage.getItem("currentUser") || "")); }catch(e){}   // الخط القديم
 }
 function routeSave(){ try{ localStorage.setItem(routeKey(), JSON.stringify(SHIP)); }catch(e){} }
@@ -1681,7 +1683,7 @@ function shipSync(){
     if(ACTIVE.indexOf(String(o.status).trim()) === -1) return;
     const bk = batchKey(o.arrivaldate);
     if(HID[bk + "|" + c.key]) return;
-    if(!SHIP.ships[bk]){ SHIP.ships[bk] = { label: shipLabel(o.arrivaldate), v: arrValue(o.arrivaldate), stops: [] }; SHIP.open[bk] = true; changed = true; }
+    if(!SHIP.ships[bk]){ SHIP.ships[bk] = { label: shipLabel(o.arrivaldate), v: arrValue(o.arrivaldate), stops: [] }; changed = true; }
     const sh = SHIP.ships[bk];
     let s = sh.stops.find(x => x.key === c.key);
     if(!s){ s = { key: c.key }; sh.stops.push(s); fresh[bk] = true; changed = true; }
@@ -1901,7 +1903,8 @@ function renderRoute(){
   const box = document.getElementById("routeBox");
   if(!box || !SHIP) return;
   shipSync();
-  const bks = Object.keys(SHIP.ships).sort((a, b) => (SHIP.ships[a].v || 0) - (SHIP.ships[b].v || 0));
+  // الأحدث فوق
+  const bks = Object.keys(SHIP.ships).sort((a, b) => (SHIP.ships[b].v || 0) - (SHIP.ships[a].v || 0));
   const hidN = Object.keys(hiddenGet()).length;
   const unhide = hidN ? '<div style="text-align:center;margin:6px 0 10px"><button class="btn sm" style="background:transparent;border:1px dashed var(--line);color:#667;font-size:13px;width:auto;padding:6px 12px" onclick="routeUnhide()">↩️ رجّع المخفي (' + hidN + ')</button></div>' : '';
   if(!bks.length){
@@ -1917,7 +1920,7 @@ function renderRoute(){
     const doneN = live.filter(l => l.done).length;
     const next = live.findIndex(l => !l.done && !l.hold);
     const unsureN = sh.stops.filter((s, i) => !live[i].done && !routeSure(s)).length;
-    const open = SHIP.open[bk] !== false;
+    const open = SHIP.open[bk] === true;
     let h = '<div class="route' + (open ? ' open' : '') + '">' +
       '<div class="rt-head" onclick="routeToggle(\'' + A + '\')"><b>🚚 شحنة ' + tsEscapeHtml(sh.label) + '</b>' +
         '<small>اتسلّم ' + doneN + ' من ' + sh.stops.length + '</small><span>' + (open ? '▲' : '▼') + '</span></div>' +
