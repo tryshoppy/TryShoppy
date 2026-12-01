@@ -1494,12 +1494,37 @@ function repGroups(){
     gp.total = sum(x => x.total); gp.office = sum(x => x.office); gp.cash = sum(x => x._cash); gp.insta = sum(x => x._insta);
     gp.due = sum(x => Math.max(0, x.due)); gp.done = gp.rows.filter(x => x.status === "Delivered").length;
     gp.rows.sort((a, b) => (a.status === "Delivered") - (b.status === "Delivered") || String(a.deliveredAt).localeCompare(String(b.deliveredAt)));
+    // (1 ديسمبر — هيثم) طلبات العميل الواحد في الشحنة = صف واحد
+    const byC = {};
+    gp.rows.forEach(x => { const k = String(x.customerName || x.order).trim().replace(/\s+/g, " ").toLowerCase(); (byC[k] = byC[k] || []).push(x); });
+    gp.cust = Object.values(byC).map(repMerge);
+    gp.cust.sort((a, b) => (a.status === "Delivered") - (b.status === "Delivered") || String(a.deliveredAt).localeCompare(String(b.deliveredAt)));
+    gp.cDone = gp.cust.filter(x => x.status === "Delivered").length;
     return gp;
   }).sort((a, b) => (b.v || 0) - (a.v || 0));
 }
+function repMerge(rs){
+  if(rs.length === 1) return Object.assign({ orders: [rs[0].order] }, rs[0]);
+  const sum = f => rs.reduce((t, x) => t + (f(x) || 0), 0);
+  const sts = [...new Set(rs.map(x => x.status))], cs = [...new Set(rs.map(x => x.courier || ""))];
+  const del = rs.filter(x => x.status === "Delivered");
+  const last = del.map(x => x.deliveredAt || "").sort().pop() || "";
+  return {
+    customerName: rs[0].customerName, orders: rs.map(x => x.order),
+    status: sts.length === 1 ? sts[0] : "", stMix: sts.length > 1 ? del.length : -1, n: rs.length,
+    courier: cs.length === 1 ? cs[0] : cs.filter(Boolean).join(" + "),
+    deliveredAt: last, deliveredBy: (del.find(x => x.deliveredAt === last) || {}).deliveredBy || "",
+    total: sum(x => x.total), office: sum(x => x.office), due: sum(x => x.due),
+    _cash: sum(x => x._cash), _insta: sum(x => x._insta), _unk: rs.some(x => x._unk),
+    collections: [].concat(...rs.map(x => x.collections || [])), officeLog: [].concat(...rs.map(x => x.officeLog || [])),
+    awb: rs.map(x => x.awb).filter(Boolean).join(","), awbStatus: (rs.filter(x => x.awbStatus).pop() || {}).awbStatus || ""
+  };
+}
+function repCourierLbl(c){ return String(c).split(" + ").map(v => isExternal(v) ? courierLabel(v) : '👤 ' + courierLabel(v)).join(" + "); }
 function repRow(x){
-  const st = REP_ST[x.status] || ["wait", x.status || "—"];
-  const sub = [x.order, x.courier ? (isExternal(x.courier) ? courierLabel(x.courier) : '👤 ' + courierLabel(x.courier)) : '⚪ مش متوزّع',
+  const st = x.stMix >= 0 ? (x.stMix ? ["go", "✅ اتسلّم " + x.stMix + " من " + x.n] : ["wait", "⏳ " + x.n + " طلبات"]) : (REP_ST[x.status] || ["wait", x.status || "—"]);
+  const os = x.orders || [x.order];
+  const sub = [os.join(" + ") + (os.length > 1 ? ' (' + os.length + ' طلبات)' : ''), x.courier ? repCourierLbl(x.courier) : '⚪ مش متوزّع',
     x.status === "Delivered" && x.deliveredAt ? 'اتسلّم ' + x.deliveredAt.slice(5) + (x.deliveredBy && x.deliveredBy !== x.courier ? ' (' + courierLabel(x.deliveredBy) + ')' : '') : ''].filter(Boolean).join(' · ');
   const offLog = (x.officeLog || []).map(l => l.time.slice(5) + ' ' + (l.who || '') + ': ' + money(l.from) + ' ← ' + money(l.to)).join(' | ');
   return '<div class="rep-r"><div class="rep-top"><span>' + tsEscapeHtml(x.customerName || "—") + '<span class="rep-st ' + st[0] + '">' + tsEscapeHtml(st[1]) + '</span>' +
@@ -1518,13 +1543,13 @@ function renderReport(){
   return gs.map(gp => {
     const A = tsJsAttr(gp.bk), open = !!CASH_SH[gp.bk];
     return '<div class="cash-sh' + (open ? ' open' : '') + '">' +
-      '<div class="cash-sh-h" onclick="cashShToggle(\'' + A + '\')"><div class="t"><span>🚚 شحنة ' + tsEscapeHtml(gp.label) + '</span><small>اتسلّم ' + gp.done + ' من ' + gp.rows.length + ' ' + (open ? '▲' : '▼') + '</small></div>' +
+      '<div class="cash-sh-h" onclick="cashShToggle(\'' + A + '\')"><div class="t"><span>🚚 شحنة ' + tsEscapeHtml(gp.label) + '</span><small>اتسلّم ' + gp.cDone + ' من ' + gp.cust.length + ' عميل ' + (open ? '▲' : '▼') + '</small></div>' +
         '<span>💰 الإجمالي</span><b style="color:var(--ink)">' + money(gp.total) + '</b>' +
         '<span>🏢 من طرفنا</span><b style="color:#1D4ED8">' + money(gp.office) + '</b>' +
         '<span style="flex:1 0 100%;height:0"></span>' +
         '<span>💵 كاش المندوب</span><b>' + money(gp.cash) + '</b><span>📲 تحويل</span><b style="color:#7C3AED">' + money(gp.insta) + '</b>' +
         (gp.due > 0.5 ? '<b class="all" style="color:#C2410C">⏳ باقي ' + money(gp.due) + '</b>' : '<b class="all">✔️ مفيش باقي</b>') + '</div>' +
-      '<div class="cash-rows">' + gp.rows.map(repRow).join("") + '</div></div>';
+      '<div class="cash-rows">' + gp.cust.map(repRow).join("") + '</div></div>';
   }).join("");
 }
 function cashToggle(){ CASH_OPEN = !CASH_OPEN; if(CASH_OPEN && !CASH) cashLoad(); else renderCash(); }
