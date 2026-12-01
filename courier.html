@@ -229,6 +229,19 @@ button,input,select{font:inherit;color:inherit}
 .area-sel{width:100%;margin-top:6px;padding:8px;border:1.5px solid #FDBA74;border-radius:10px;background:#fff;font-size:13px;font-weight:800}
 .cf-name{display:block;font-size:22px;font-weight:900;color:var(--ink);margin-bottom:4px}
 .cf-orders{display:block;font-family:var(--fm);font-size:12.5px;color:var(--ink-2);margin-bottom:8px;line-height:1.7}
+.cash-h{display:flex;align-items:center;gap:8px;font-weight:900;font-size:15px;padding:10px 0;cursor:pointer}
+.cash-h b{flex:1}.cash-h small{font-size:12px;color:var(--ink-3);font-weight:800}
+.cash-tools{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.cash-tools select,.cash-tools button{font:inherit;font-size:13px;font-weight:800;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--panel);color:var(--ink-2)}
+.cash-sh{border:1.5px solid #B7E4D3;border-radius:12px;margin-bottom:8px;overflow:hidden}
+.cash-sh-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;background:var(--ok-wash);padding:9px 12px;cursor:pointer;font-weight:800;font-size:12.5px;color:var(--ok)}
+.cash-sh-h .t{flex:1 0 100%;display:flex;justify-content:space-between;color:var(--ink);font-size:14px;font-weight:900}
+.cash-sh-h .t small{color:var(--ink-3);font-size:12px}
+.cash-sh-h b{font-size:15px}.cash-sh-h b.all{margin-inline-start:auto;color:var(--ink)}
+.cash-rows{display:none;padding:4px 12px 8px}.cash-sh.open .cash-rows{display:block}
+.cash-r{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.cash-r:last-child{border-bottom:0}.cash-r span{color:var(--ink-2)}.cash-r small{display:block;color:var(--ink-3);font-size:11.5px}
+.cash-r b{white-space:nowrap}
 .mine{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;padding:6px 12px}
 .mine-h{display:flex;align-items:center;gap:8px;font-weight:900;font-size:15px;padding:8px 0}
 .mine-h small{flex:1;font-size:12px;color:var(--ink-3)}
@@ -312,6 +325,7 @@ input[type=checkbox]{min-width:24px;min-height:24px}
 
     <div id="assignBox"></div>
     <div id="routeBox"></div>
+    <div id="cashBox"></div>
     <div id="mineBox"></div>
 
     <div class="search">
@@ -407,7 +421,7 @@ function showApp(){
   document.getElementById("app").style.display = "block";
   document.getElementById("who").textContent = getCurrentUser();
   renderToday();
-  routeLoad(); renderRoute();
+  routeLoad(); renderRoute(); renderCash();
   if(localStorage.getItem("ts_courier_v2") === "1") SERVER_ASSIGN = true;
   loadAssignStaff();
   loadData(true);
@@ -1250,6 +1264,7 @@ function logCollection(name, ups){
   ups.forEach(u => { if(!u._bk) return; (sl[u._bk] = sl[u._bk] || {})[u.order] = { cash: u._cash || 0, insta: u._insta || 0 }; });
   try{ localStorage.setItem(shipLogKey(), JSON.stringify(sl)); }catch(e){}
   renderToday(); renderRoute();
+  if(CASH) setTimeout(cashLoad, 1500);   // 💵 كاش الشحنات يتحدّث بعد التسليم
 }
 function shipLogKey(){ return "ts_courier_shiplog_" + (localStorage.getItem("currentUser") || ""); }
 function shipLogGet(){ try{ return JSON.parse(localStorage.getItem(shipLogKey()) || "{}") || {}; }catch(e){ return {}; } }
@@ -1274,6 +1289,88 @@ function renderToday(){
     : '<div><span style="color:var(--ink-3)">لم تحصّل شيئًا اليوم حتى الآن</span></div>') +
     (unk ? '<div><span style="color:var(--warn)">❔ تحصيل بدون طريقة دفع (قبل التحديث)</span><b class="mono">' + money(unk) + '</b></div>' : '') +
     (log.length ? '<div><span><b>الإجمالي</b></span><b class="mono">' + money(total) + '</b></div>' : '');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   💵 كاش كل شحنة وصول (1 ديسمبر)
+   ═══════════════════════════════════════════════════════════
+   من السيرفر (Orders_Code V24.4: scope=courier&cash=1) — بيقرا سطور
+   التحصيل اللي السيرفر نفسه كتبها في History مع كل تسليم، فالأرقام هي هي
+   من أي موبايل ومن أول ما الكاش/التحويل اتسجّل (مش من جهاز المندوب بس).
+   المندوب بيشوف تحصيله هو؛ الأدمن بيشوف الكل ويقدر يفلتر بالمندوب.
+   لو السيرفر لسه قديم (بيرجّع قايمة الطلبات بدل {cash})، بنعرض سجل
+   الجهاز القديم (ts_courier_shiplog) مع تنبيه. */
+let CASH = null, CASH_OPEN = false, CASH_WHO = "", CASH_SH = {}, CASH_BUSY = false, CASH_OLD = false;
+async function cashLoad(){
+  if(CASH_BUSY) return;
+  CASH_BUSY = true; renderCash();
+  try{
+    const url = scriptURL + "?scope=courier&cash=1&staffToken=" + encodeURIComponent(getStaffToken()) + "&_=" + Date.now();
+    const d = await (await fetch(url, { redirect: "follow" })).json();
+    if(d && Array.isArray(d.cash)){ CASH = d.cash; CASH_OLD = false; }
+    else if(Array.isArray(d)){ CASH_OLD = true; CASH = []; }
+    else throw new Error("bad");
+  }catch(e){ toast("err", "⚠️ تعذّر تحميل التحصيل — جرّب تاني"); }
+  CASH_BUSY = false; renderCash();
+}
+function cashToggle(){ CASH_OPEN = !CASH_OPEN; if(CASH_OPEN && !CASH) cashLoad(); else renderCash(); }
+function cashShToggle(bk){ CASH_SH[bk] = !CASH_SH[bk]; renderCash(); }
+function cashSetWho(v){ CASH_WHO = v; renderCash(); }
+function cashGroups(){
+  const g = {};
+  if(CASH_OLD){   // سجل الجهاز (قبل V24.4)
+    const sl = shipLogGet();
+    Object.keys(sl).forEach(bk => Object.keys(sl[bk]).forEach(order => {
+      const x = sl[bk][order];
+      (g[bk] = g[bk] || { label: shipLabel(bk), v: arrValue(bk), rows: [] }).rows.push({ order, customerName: "", time: "", cash: x.cash || 0, insta: x.insta || 0, known: true, courier: "" });
+    }));
+  }else{
+    (CASH || []).filter(x => !CASH_WHO || x.courier === CASH_WHO).forEach(x => {
+      const bk = batchKey(x.arrivaldate);
+      (g[bk] = g[bk] || { label: shipLabel(x.arrivaldate), v: arrValue(x.arrivaldate), rows: [] }).rows.push(x);
+    });
+  }
+  return Object.keys(g).map(bk => {
+    const o = g[bk]; o.bk = bk;
+    o.cash = o.rows.reduce((t, x) => t + (x.cash || 0), 0);
+    o.insta = o.rows.reduce((t, x) => t + (x.insta || 0), 0);
+    o.unk = o.rows.filter(x => !x.known).length;
+    o.rows.sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    return o;
+  }).sort((a, b) => (b.v || 0) - (a.v || 0));
+}
+function cashAmt(x){
+  if(!x.known) return '❔ ' + money(x.cash + x.insta);
+  return (x.cash ? '💵 ' + money(x.cash) : '') + (x.cash && x.insta ? ' + ' : '') + (x.insta ? '📲 ' + money(x.insta) : '') + (!x.cash && !x.insta ? '0' : '');
+}
+function renderCash(){
+  const box = document.getElementById("cashBox");
+  if(!box) return;
+  const ADMIN = isAdminUser();
+  let h = '<div class="mine"><div class="cash-h" onclick="cashToggle()"><b>💵 كاش الشحنات</b><small>' +
+    (ADMIN ? 'كل المناديب' : 'اللي حصّلته من كل شحنة') + '</small><span>' + (CASH_OPEN ? '▲' : '▼') + '</span></div>';
+  if(CASH_OPEN){
+    const whos = [...new Set((CASH || []).map(x => x.courier).filter(Boolean))].sort();
+    h += '<div class="cash-tools">' +
+      (ADMIN && whos.length > 1 ? '<select onchange="cashSetWho(this.value)"><option value="">👥 كل المناديب</option>' +
+        whos.map(w => '<option value="' + tsEscapeHtml(w) + '"' + (w === CASH_WHO ? ' selected' : '') + '>👤 ' + tsEscapeHtml(courierLabel(w)) + '</option>').join("") + '</select>' : '') +
+      '<button onclick="cashLoad()">' + (CASH_BUSY ? '⏳ جارٍ التحميل…' : '🔄 تحديث') + '</button></div>';
+    if(CASH_OLD) h += '<div class="rt-warn">⚠️ السيرفر لسه ماتحدّثش (V24.4) — دي أرقام الموبايل ده بس من 11 نوفمبر.</div>';
+    const gs = CASH ? cashGroups() : [];
+    if(CASH && !gs.length) h += '<div class="mine-empty">مفيش تحصيل متسجّل في آخر 120 يوم.</div>';
+    h += gs.map(gp => {
+      const A = tsJsAttr(gp.bk), open = !!CASH_SH[gp.bk];
+      return '<div class="cash-sh' + (open ? ' open' : '') + '">' +
+        '<div class="cash-sh-h" onclick="cashShToggle(\'' + A + '\')"><div class="t"><span>🚚 شحنة ' + tsEscapeHtml(gp.label) + '</span><small>' + gp.rows.length + ' طلب ' + (open ? '▲' : '▼') + '</small></div>' +
+          '<span>💵 كاش</span><b>' + money(gp.cash) + '</b><span>📲 تحويل</span><b>' + money(gp.insta) + '</b><b class="all">= ' + money(gp.cash + gp.insta) + ' ج.م</b>' +
+          (gp.unk ? '<span style="flex:1 0 100%;color:var(--warn)">❔ ' + gp.unk + ' طلب من غير طريقة دفع (محسوب كاش)</span>' : '') + '</div>' +
+        '<div class="cash-rows">' + gp.rows.map(x =>
+          '<div class="cash-r"><span>' + tsEscapeHtml(x.customerName || "—") +
+            '<small>' + tsEscapeHtml([x.order, x.time, ADMIN && !CASH_WHO && x.courier ? '👤 ' + courierLabel(x.courier) : ''].filter(Boolean).join(' · ')) + '</small></span>' +
+            '<b class="mono">' + cashAmt(x) + '</b></div>').join("") + '</div></div>';
+    }).join("");
+  }
+  box.innerHTML = h + '</div>';
 }
 
 /* ═══════════════════════════════════════════════════════════
