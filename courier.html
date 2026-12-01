@@ -461,6 +461,12 @@ function normPhone(p){ return tsToEnDigits(p).replace(/\D/g, "").replace(/^2/, "
 const num = v => parseFloat(tsToEnDigits(v)) || 0;
 // 💵 السيرفر بيبعت "المطلوب" جاهز (due) — من غير السعر ولا العربون
 const dueOf = o => Math.max(0, num(o.due));
+/* 🐛→✅ (1 ديسمبر — شريف مصطفى) "المطلوب" للعميل كان بيتحسب بجمع المطلوب
+   لكل منتج بعد ما نقفل السالب على صفر — فلو المكتب سجّل عربون زيادة على
+   منتج (مثلًا 13,775 على منتج سعره 1,550) الزيادة دي كانت بتضيع، والمندوب
+   يشوف 12,425 بدل 200 (اللي على البوليصة). دلوقتي المطلوب = صافي المجموع:
+   أي زيادة مدفوعة على منتج بتتخصم من باقي المنتجات، زي البوليصة بالظبط. */
+const selDue = rows => Math.max(0, rows.reduce((s, o) => s + num(o.due), 0));
 const money = v => Math.round(v).toLocaleString("en-US");
 
 /** مفتاح العميل: رقمه (موحّد)، ولو مفيش رقم فاسمه */
@@ -661,7 +667,7 @@ function renderCustomer(){
           (o.dimensions && o.dimensions !== "-" ? '<div class="item-sp">📝 ' + tsEscapeHtml(o.dimensions) + '</div>' : '') +
           // 💵 المطلوب بس — من غير الإجمالي ولا المدفوع مقدمًا
           '<div class="item-m"><span>الكمية <b>' + q + '</b></span>' +
-            (d ? '<span class="due">المطلوب <b>' + money(d) + '</b></span>' : '<span class="due" style="color:var(--ok)">✅ مدفوع</span>') + '</div>' +
+            (d ? '<span class="due">المطلوب <b>' + money(d) + '</b></span>' : '<span class="due" style="color:var(--ok)">✅ مدفوع' + (num(o.due) < 0 ? ' (زيادة ' + money(-num(o.due)) + ' بتتخصم من الباقي)' : '') + '</span>') + '</div>' +
         '</div></label>';
     }).join("");
 
@@ -715,7 +721,7 @@ function pickBatch(i){ if(BATCH_KEYS[i] !== undefined){ currentBatch = BATCH_KEY
 function waOnTheWay(){
   if(!current) return;
   const sel = selectedRows().length ? selectedRows() : current.rows.filter(o => ACTIVE.indexOf(String(o.status).trim()) !== -1);
-  const due = sel.reduce((s, o) => s + dueOf(o), 0);
+  const due = selDue(sel);
   const first = String(current.name || "").trim().split(/\s+/)[0] || "";
   // 🌐 العميل اللي طلب بالإنجليزي (عمود lang) بتوصله الرسالة إنجليزي
   const en = custLang() === "en";
@@ -760,7 +766,7 @@ function selectedRows(){
 
 function updateTotals(resetAmt){
   const sel = selectedRows();
-  const due = sel.reduce((s, o) => s + dueOf(o), 0);
+  const due = selDue(sel);
   const sum = document.getElementById("sum");
   if(!sum) return;
   sum.innerHTML =
@@ -784,7 +790,7 @@ function setZero(){ const el = document.getElementById("amt"); if(!el) return; e
 function setCNote(v){ const t = document.getElementById("cnoteT"); if(t){ t.value = v; t.focus(); } }
 function cnoteReq(){
   const el = document.getElementById("amt"); if(!el || el.value.trim() === "") return false;
-  const due = selectedRows().reduce((s, o) => s + dueOf(o), 0);
+  const due = selDue(selectedRows());
   return Math.round(num(el.value)) < Math.round(due);
 }
 function renderCNote(){
@@ -798,7 +804,7 @@ function amtHint(){
   if(!el || !hint) return;
   if(document.activeElement === el) el.dataset.auto = "0";
   renderPay(); renderCNote();
-  const due = selectedRows().reduce((s, o) => s + dueOf(o), 0);
+  const due = selDue(selectedRows());
   const v = num(el.value);
   if(el.value.trim() === "" || Math.round(v) === Math.round(due)){ hint.className = "amt-hint"; hint.textContent = ""; }
   else if(v < due){ hint.className = "amt-hint less"; hint.textContent = "⚠️ أقل من المطلوب بـ " + money(due - v) + " ج.م — سيبقى المتبقي مسجلًا على العميل"; }
@@ -851,7 +857,7 @@ async function sendUpdates(updates){
         if(!o || o.missing) return true;
         if(u.status && String(o.status).trim() !== u.status) return true;
         // التحصيل نزل لو "المطلوب" قل بالمبلغ اللي اتحصّل (من غير ما نعرف العربون)
-        if(u._expectDue !== undefined && Math.round(num(o.due)) !== Math.round(u._expectDue)) return true;
+        if(u._expectDue !== undefined && Math.round(Math.max(0, num(o.due))) !== Math.round(u._expectDue)) return true;
         return false;
       });
       if(!failed.length || attempt === 2){
@@ -907,7 +913,7 @@ async function askDeliver(){
   if(!sel.length) return;
   const amtEl = document.getElementById("amt");
   const amount = num(amtEl.value);
-  const due = sel.reduce((s, o) => s + dueOf(o), 0);
+  const due = selDue(sel);
   if(amtEl.value.trim() === ""){ amtEl.focus(); return toast("err", "اكتب المبلغ المحصَّل (وإذا لم يدفع العميل شيئًا فاكتب 0)", 3500); }
   // 💳 كاش ولا تحويل — لازم يتحدد لو فيه فلوس
   const pay = payParts(amount);
@@ -950,7 +956,7 @@ async function askDeliver(){
     cashLeft = Math.max(0, cashLeft - c);
     return { order: String(o.order), status: "Delivered", collected: got, ...(cnote ? { statusNote: "💵 " + cnote } : {}),
              payCash: c, payInsta: Math.round((got - c) * 100) / 100,
-             _take: got, _cash: c, _insta: Math.round((got - c) * 100) / 100, _bk: batchKey(o.arrivaldate), _expectDue: Math.max(0, dueOf(o) - got) };
+             _take: got, _cash: c, _insta: Math.round((got - c) * 100) / 100, _bk: batchKey(o.arrivaldate), _expectDue: Math.max(0, num(o.due) - got) };
   });
 
   const failed = await sendUpdates(updates);
