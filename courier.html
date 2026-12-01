@@ -1189,6 +1189,29 @@ async function shipAssign(bk, key, to){
   toast("ok", to ? "✅ اتوزّع على " + tsEscapeHtml(courierLabel(to)) : "↩️ اتلغى التوزيع", 2500);
   loadData(false);
 }
+/** 👥 وزّع كل غير الموزّع في الشحنة دي مرة واحدة (للأدمن) */
+function shipFreeOrders(bk){
+  const sh = SHIP.ships[bk]; if(!sh) return { n: 0, orders: [] };
+  let n = 0; const orders = [];
+  sh.stops.forEach(st => {
+    const c = CUSTOMERS.find(x => x.key === st.key);
+    const free = shipRows(c, bk).filter(o => !String(o.courier || "").trim());
+    if(free.length){ n++; free.forEach(o => orders.push(String(o.order))); }
+  });
+  return { n, orders };
+}
+async function shipAssignFree(bk, to){
+  if(busy) return renderRoute();
+  const f = shipFreeOrders(bk);
+  to = resolveTarget(to);
+  if(!f.orders.length || !to) return renderRoute();
+  const ok = await confirmSheet("👥 توزيع الشحنة", '<b>' + f.n + '</b> عميل (' + f.orders.length + ' طلب) مش متوزّعين في شحنة ' + tsEscapeHtml(SHIP.ships[bk].label) + ' ← <b>' + tsEscapeHtml(courierLabel(to)) + '</b>', "تأكيد");
+  if(!ok) return renderRoute();
+  const r = await assignOrders(f.orders, to);
+  if(!r) return renderRoute();
+  toast("ok", "✅ اتوزّع " + r.updated + " طلب على " + tsEscapeHtml(courierLabel(to)), 3000);
+  loadData(false);
+}
 function renderAssign(){
   const box = document.getElementById("assignBox"); if(!box) return;
   if(!isAdminUser()){ box.innerHTML = ""; return; }
@@ -1196,6 +1219,9 @@ function renderAssign(){
     box.innerHTML = '<div class="rt-hint">👥 توزيع الطلبات على المندوبين يعمل بعد نشر النسخة الجديدة من <b>Orders_Code.gs</b>.</div>';
     return;
   }
+  /* (1 ديسمبر — هيثم) التوزيع بقى من جوه الشحنة بس (shipAssign / shipAssignFree)
+     — القايمة اللي فوق اتشالت عشان كانت بتكرر نفس العملاء. */
+  box.innerHTML = ""; return;
   const custs = CUSTOMERS.filter(c => c.active).map(c => {
     const who = [...new Set(c.rows.filter(o => String(o.status).trim() === HUB).map(o => String(o.courier || "").trim().toLowerCase()))].filter(Boolean);
     return { c, who };
@@ -1923,9 +1949,12 @@ function renderRoute(){
     const open = SHIP.open[bk] === true;
     let h = '<div class="route' + (open ? ' open' : '') + '">' +
       '<div class="rt-head" onclick="routeToggle(\'' + A + '\')"><b>🚚 شحنة ' + tsEscapeHtml(sh.label) + '</b>' +
-        '<small>اتسلّم ' + doneN + ' من ' + sh.stops.length + '</small><span>' + (open ? '▲' : '▼') + '</span></div>' +
+        '<small>اتسلّم ' + doneN + ' من ' + sh.stops.length + '</small>' + (ADMIN && SERVER_ASSIGN && shipFreeOrders(bk).n ? '<small>⚪ ' + shipFreeOrders(bk).n + ' مش متوزّع</small>' : '') + '<span>' + (open ? '▲' : '▼') + '</span></div>' +
       '<div class="rt-body">' +
         '<div class="rt-big"><button class="btn sort" onclick="routeResort(\'' + A + '\')">🔀 رتّب حسب الأقرب</button>' + startSel + '</div>';
+    const FREE = ADMIN && SERVER_ASSIGN ? shipFreeOrders(bk) : { n: 0 };
+    if(FREE.n) h += '<div class="rt-warn" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">⚪ <b>' + FREE.n + ' عميل مش متوزّع</b>' +
+      '<select class="who-sel" style="margin-inline-start:auto" onchange="shipAssignFree(\'' + A + '\',this.value)"><option value="" selected disabled>👥 وزّعهم كلهم على…</option>' + assignTargets("") + '</select></div>';
     let tot = shipTotals(bk);
     if(ADMIN && REP){   // الأدمن: من السيرفر (كل الأجهزة)
       const cs = REP.filter(x => batchKey(x.arrivaldate) === bk).flatMap(x => x.collections || []);
