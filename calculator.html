@@ -360,25 +360,27 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
           <label for="category"><span data-i18n="c2_category_label">Category</span> <span class="req">*</span></label>
           <select id="category" onchange="onCategoryChange()">
             <option value="" data-i18n="calc_category_select">Select category...</option>
-            <option value="Clothes (Regular)" data-i18n="cat_clothes">Clothes (Regular)</option>
-            <option value="Jacket or BALTO" data-i18n="cat_jacket">Jacket or BALTO</option>
+            <option value="Clothes (Regular)" data-i18n="cat_clothes">Clothes</option>
+            <option value="Jackets &amp; Coats" data-i18n="cat_jacket">Jackets &amp; Coats</option>
+            <option value="Shoes (Regular)" data-i18n="cat_shoes_regular">Shoes</option>
+            <option value="Shoes (Boot)" data-i18n="cat_shoes_boot">Boots</option>
+            <option value="Handbag (women)" data-i18n="cat_bag_small">Handbag (Women)</option>
+            <option value="Backpack / Laptop / Large bag" data-i18n="cat_bag_back">Backpack, Laptop or Large Bag</option>
+            <option value="Watches &amp; Sunglasses" data-i18n="cat_watches">Watches &amp; Sunglasses</option>
+            <option value="Accessories" data-i18n="cat_accessories">Accessories &amp; Jewelry (small items)</option>
             <option value="Electronics" data-i18n="cat_electronics">Electronics</option>
-            <option value="Shoes (Regular)" data-i18n="cat_shoes_regular">Shoes (Regular)</option>
-            <option value="Shoes (Boot)" data-i18n="cat_shoes_boot">Shoes (Boot)</option>
-            <option value="Watches" data-i18n="cat_watches">Watches</option>
-            <option value="Accessories" data-i18n="cat_accessories">Accessories</option>
-            <option value="Cosmetics" data-i18n="cat_cosmetics">Cosmetics</option>
-            <option value="Sunglasses" data-i18n="cat_sunglasses">Sunglasses</option>
-            <option value="Food" data-i18n="cat_food">Food</option>
-            <option value="CarParts" data-i18n="cat_carparts">Car Parts</option>
             <option value="Vitamin or Supplements" data-i18n="cat_vitamins">Vitamins &amp; Supplements</option>
-            <option value="Shampoo or Conditioner" data-i18n="cat_shampoo">Shampoo or Conditioner</option>
-            <option value="Small Size Hand bag (women)" data-i18n="cat_bag_small">Small Hand Bag (Women)</option>
-            <option value="Back bag (or Lap bag)" data-i18n="cat_bag_back">Back Bag / Laptop Bag</option>
-            <option value="Large Size Hand bag (women)" data-i18n="cat_bag_large">Large Hand Bag (Women)</option>
-            <option value="Stationary" data-i18n="cat_stationary">Stationary</option>
+            <option value="Cosmetics" data-i18n="cat_cosmetics">Makeup &amp; Skincare</option>
+            <option value="Hair &amp; Body Care" data-i18n="cat_shampoo">Hair, Body Care &amp; Perfume</option>
+            <option value="Food" data-i18n="cat_food">Food</option>
+            <option value="Toys &amp; Baby" data-i18n="cat_toys_baby">Toys &amp; Baby Products</option>
+            <option value="Home &amp; Kitchen" data-i18n="cat_home_kitchen">Home, Kitchen &amp; Tools</option>
+            <option value="Car Parts" data-i18n="cat_carparts">Car Parts</option>
+            <option value="Stationery &amp; Books" data-i18n="cat_stationary">Stationery &amp; Books</option>
+            <option value="Other" data-i18n="cat_calc_other">Other (our team confirms the price)</option>
           </select>
           <div id="shoeBoxNote" class="shoe-note hidden"></div>
+          <div id="catConfirmNote" class="shoe-note hidden" style="white-space:pre-line"></div>
         </div>
 
         <div id="supplementBox" class="sup-box hidden">
@@ -604,7 +606,7 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
   </aside>
 </div>
 
-<script src="assets/function_calc.js?v=20261019a"></script>
+<script src="assets/function_calc.js?v=20261202c"></script>
 
 <footer class="site-footer">
   <div class="container">
@@ -621,8 +623,8 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
 </footer>
 <script src="assets/config.js?v=20261017b"></script>
 <script src="assets/gtag.js?v=20261017b"></script>
-<script src="assets/i18n.js?v=20261202a"></script>
-<script src="assets/app.js?v=20261202a"></script>
+<script src="assets/i18n.js?v=20261202c"></script>
+<script src="assets/app.js?v=20261202c"></script>
 <script>
 tsInitNav();
 let finalPrice=0, usdTotal=0, lastOrders=[], lastChargeableWeight=0, lastUsedVolumetric=false;
@@ -679,6 +681,16 @@ function renderShoeBoxNote(){
     ? '📦 تُزال علبة الحذاء لتقليل تكلفة الشحن. إذا رغبت في استلام الحذاء بعلبته مقابل تكلفة إضافية، يُرجى ذكر ذلك في خانة الملاحظات.'
     : '📦 The shoe box is removed to reduce shipping costs. If you would like the shoes delivered with the box for an additional charge, please request it in the notes.';
   shoeNote.classList.toggle('hidden', !isShoes);
+}
+
+/* 🛂 تنبيه التأكيد النهائي (موبايل / باور بانك / برفان / Other) ومنع الدرونز — tsCustomerItemNotes في app.js */
+function renderCategoryNotes(){
+  const box=document.getElementById('catConfirmNote');
+  if(!box) return;
+  const r=tsCustomerItemNotes(document.getElementById('productLink').value, document.getElementById('category').value);
+  const keys=r.blocked ? ['calc_drone_block'] : r.notes;
+  box.textContent=keys.map(k=>tsT(k)).join('\n');
+  box.classList.toggle('hidden', !keys.length);
 }
 
 function onCategoryChange(){
@@ -828,6 +840,12 @@ function readItemForm(opts){
   const qtyRaw=parseInt(document.getElementById('quantity').value);
   const link=document.getElementById('productLink').value.trim();
 
+  // 🚫 الدرونز ممنوعة تمامًا (قرار 2 ديسمبر 2026) — مفيش سعر ولا إضافة للسلة
+  if(tsCustomerItemNotes(link, cat).blocked){
+    mark('productLink','calc_drone_block');
+    return {err:tsT('calc_drone_block'), missing:[], blocked:true};
+  }
+
   const f=DIM_TO_CM[document.getElementById('dimUnit').value]||1;
   const l=Math.max(0,parseFloat(document.getElementById('dimLength').value)||0)*f;
   const w=Math.max(0,parseFloat(document.getElementById('dimWidth').value)||0)*f;
@@ -865,11 +883,12 @@ let liveTimer=null;
 function liveUpdate(){
   clearTimeout(liveTimer);
   liveTimer=setTimeout(()=>{
+    renderCategoryNotes();
     const it=readItemForm({silent:true});
     const wait=document.getElementById('lsWait'), ready=document.getElementById('lsReady'), btn=document.getElementById('addCartBtn');
     if(it.err){
       wait.classList.remove('hidden'); ready.classList.add('hidden'); btn.disabled=true;
-      document.getElementById('lsMissing').textContent = tsT('c2_need') + ' ' + (it.missing||[]).map(k=>tsT(k)).join(TS_LANG==='ar'?' ، ':' , ');
+      document.getElementById('lsMissing').textContent = it.blocked ? it.err : tsT('c2_need') + ' ' + (it.missing||[]).map(k=>tsT(k)).join(TS_LANG==='ar'?' ، ':' , ');
       finalPrice=0;
       return;
     }
@@ -943,6 +962,7 @@ function addCurrentToCart(){
   document.getElementById('weight').readOnly=false;
   document.getElementById('category').value='';
   renderShoeBoxNote();
+  renderCategoryNotes();
   document.getElementById('length').value='';
   document.getElementById('width').value='';
   document.getElementById('height').value='';
@@ -980,7 +1000,7 @@ function openCartFromAnywhere(){
 
 /* اسم الفئة بلغة الصفحة (من قايمة الفئات نفسها) بدل الاسم الإنجليزي الداخلي */
 function tsCategoryLabel(v){
-  if(typeof tsCatName==='function' && TS_CAT_I18N[v]) return tsCatName(v);   // قبل applyI18N الخيارات لسه إنجليزي
+  if(typeof tsCatName==='function' && TS_CAT_I18N[tsNormalizeCategory(v)]) return tsCatName(v);   // قبل applyI18N الخيارات لسه إنجليزي (والاسم القديم في سلة محفوظة بيتترجم برضه)
   const o=[...document.getElementById('category').options].find(x=>x.value===v);
   return o && v ? o.textContent : (v||'');
 }
@@ -1160,7 +1180,7 @@ async function confirmOrder(){
         await tsSubmitOrderRow({
           order:orderNo, customerName:name, phone, email, country, address, governorate,
           link:item.link, quantity:item.qty, usd:(item.usd*item.qty), weight:item.weightGrams,
-          dimensions, category:item.category, finalPrice:item.finalPrice,
+          dimensions, category:tsNormalizeCategory(item.category), finalPrice:item.finalPrice,   // اسم فئة قديم من سلة محفوظة بيتسجل بالاسم الجديد
           lang: TS_LANG,                                // 🌐 لغة العميل — الإيميلات والواتساب بعد كده بيها
           suppressEmail: idx>0,                         // إيميل واحد بس للطلب كله
           emailSummary: idx===0 ? emailSummary : '',
