@@ -263,7 +263,10 @@ a.rep-it:hover{text-decoration:underline}.rep-ip{font-weight:500;font-size:11px;
 .stop-ck{width:22px;height:22px;accent-color:#2563EB;flex:none;cursor:pointer}
 .awb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px}
 .awb a{font-size:12.5px;font-weight:900;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:2px 8px;text-decoration:none;direction:ltr}
-.awb span{font-size:11.5px;font-weight:800;color:var(--ink-3)}.awb span.ok{color:var(--ok)}
+.awb span{font-size:11.5px;font-weight:800;color:var(--ink-3)}.awb span.ok{color:var(--ok)}.awb span.bad{color:#B45309;font-weight:900}
+.rep-st.bad{background:#FFEDD5;color:#C2410C}
+.arx-flag{font-style:normal;font-size:11.5px;font-weight:900;color:#C2410C;background:#FFEDD5;border-radius:999px;padding:1px 7px}
+.rep-r.arx-bad,.stop.arx-bad{box-shadow:inset 3px 0 0 #F97316}
 .mine{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;padding:6px 12px}
 .mine-h{display:flex;align-items:center;gap:8px;font-weight:900;font-size:15px;padding:8px 0}
 .mine-h small{flex:1;font-size:12px;color:var(--ink-3)}
@@ -1295,7 +1298,7 @@ function awbHtml(awb, st){
   const list = [...new Set(String(awb || "").split(/[,\s]+/).filter(x => /^\d{8,14}$/.test(x)))];
   if(!list.length) return "";
   return '<div class="awb">' + list.map(n => '<a href="https://www.aramex.com/express/track_results_multiple.aspx?ShipmentNumber=' + n + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📦 ' + n + ' ↗</a>').join("") +
-    (st ? '<span' + (/deliver/i.test(st) ? ' class="ok"' : '') + '>' + tsEscapeHtml(awbStAr(st)) + '</span>' : '') + '</div>';
+    (st ? '<span' + (/^deliver/i.test(st) ? ' class="ok"' : awbBad(st) ? ' class="bad"' : '') + '>' + (awbBad(st) ? '⚠️ ' : '') + tsEscapeHtml(awbStAr(st)) + '</span>' : '') + '</div>';
 }
 /* (1 ديسمبر — هيثم) طلب عليه بوليصة أرامكس ومش متوزّع → يتعرض متوزّع على أرامكس
    (سكريبت AramexSync بيكتب "aramex" في عمود courier كمان) */
@@ -1303,6 +1306,20 @@ function awbAutoAramex(o){
   if(o && !String(o.courier || "").trim() && /\d{8,14}/.test(String(o.awb || "")) &&
      ["Arrived Cairo HUB", "Shipped To You", "On Hold", "Delivered"].indexOf(String(o.status || "").trim()) !== -1) o.courier = ARAMEX;
 }
+/* (2 ديسمبر — هيثم) مشكلة في تسليم أرامكس (تأجيل/محاولة فاشلة/مرتجع/عنوان غلط/استلام من الفرع…) → علامة ⚠️ */
+function awbBad(st){
+  st = String(st || "");
+  if(!st || /^Delivered/i.test(st)) return "";
+  if(/return|rto\b/i.test(st)) return "↩️ راجعة";
+  if(/refus|reject/i.test(st)) return "🚫 العميل رفض";
+  if(/address|incorrect|wrong/i.test(st)) return "📍 مشكلة في العنوان";
+  if(/not available|no answer|unreachable|closed|not home|unable|attempt|not delivered|failed/i.test(st)) return "📵 محاولة تسليم فشلت";
+  if(/customer collection|collect from|branch/i.test(st)) return "🏬 العميل يستلم من الفرع";
+  if(/delay|reschedul|postpon/i.test(st)) return "⏰ اتأجلت";
+  if(/hold|exception|damage|lost|missing|custom|cancel|problem|issue/i.test(st)) return "⚠️ متوقفة";
+  return "";
+}
+function rowsBad(rows){ return (rows || []).filter(o => o.status !== "Delivered" && awbBad(o.awbStatus)).length; }
 function awbStAr(st){   // أشهر حالات أرامكس بالعربي + التاريخ زي ما هو
   return String(st).replace(/^Shipment Record Created(\s*-\s*FULL)?/i, "🧾 اتعملت البوليصة").replace(/^Delivered/i, "✅ اتسلّمت")
     .replace(/^Out for Delivery/i, "🚚 خرجت للتوصيل").replace(/^Picked Up|^Collected/i, "📥 أرامكس استلمتها");
@@ -1528,6 +1545,7 @@ function repGroups(){
     gp.cust = Object.values(byC).map(repMerge);
     gp.cust.sort((a, b) => a.done - b.done || String(a.deliveredAt).localeCompare(String(b.deliveredAt)));
     gp.cDone = gp.cust.filter(x => x.done).length;
+    gp.cBad = gp.cust.filter(repBad).length;
     return gp;
   }).sort((a, b) => (b.v || 0) - (a.v || 0));
 }
@@ -1550,11 +1568,14 @@ function repMerge(rs){
     total: sum(x => x.total), office: sum(x => x.office), due: sum(x => x.due),
     _cash: sum(x => x._cash), _insta: sum(x => x._insta), _unk: rs.some(x => x._unk),
     collections: [].concat(...rs.map(x => x.collections || [])), officeLog: [].concat(...rs.map(x => x.officeLog || [])),
-    awb: rs.map(x => x.awb).filter(Boolean).join(","), awbStatus: (rs.filter(x => x.awbStatus).pop() || {}).awbStatus || ""
+    awb: rs.map(x => x.awb).filter(Boolean).join(","), awbStatus: (rs.filter(x => x.awbStatus).pop() || {}).awbStatus || "",
+    arxBad: (rs.find(x => x.status !== "Delivered" && awbBad(x.awbStatus)) || {}).awbStatus || ""
   };
 }
 function repCourierLbl(c){ return String(c).split(" + ").map(v => isExternal(v) ? courierLabel(v) : '👤 ' + courierLabel(v)).join(" + "); }
+function repBad(x){ return x.done ? "" : awbBad(x.arxBad || (x.status !== "Delivered" ? x.awbStatus : "")); }
 function repRow(x){
+  const bad = repBad(x);
   const st = x.stMix >= 0 ? (x.stMix ? [x.done ? "ok" : "go", "✅ اتسلّم " + x.stMix + " من " + x.n + (x.stNote ? " · " + x.stNote : "")] : ["wait", "⏳ " + x.n + " طلبات"]) : (REP_ST[x.status] || ["wait", x.status || "—"]);
   const os = x.orders || [x.order];
   // (2 ديسمبر — هيثم) كل رقم طلب = لينك المنتج + سعره (شامل الكمية) بخط صغير، في نفس الصف
@@ -1565,7 +1586,8 @@ function repRow(x){
   const sub = [x.courier ? repCourierLbl(x.courier) : '⚪ مش متوزّع',
     (x.done || x.status === "Delivered") && x.deliveredAt ? 'اتسلّم ' + x.deliveredAt.slice(5) + (x.deliveredBy && x.deliveredBy !== x.courier ? ' (' + courierLabel(x.deliveredBy) + ')' : '') : ''].filter(Boolean).join(' · ');
   const offLog = (x.officeLog || []).map(l => l.time.slice(5) + ' ' + (l.who || '') + ': ' + money(l.from) + ' ← ' + money(l.to)).join(' | ');
-  return '<div class="rep-r"><div class="rep-top"><span>' + tsEscapeHtml(x.customerName || "—") + '<span class="rep-st ' + st[0] + '">' + tsEscapeHtml(st[1]) + '</span>' +
+  return '<div class="rep-r' + (bad ? ' arx-bad' : '') + '"><div class="rep-top"><span>' + tsEscapeHtml(x.customerName || "—") + '<span class="rep-st ' + st[0] + '">' + tsEscapeHtml(st[1]) + '</span>' +
+      (bad ? '<span class="rep-st bad" title="مشكلة في تسليم أرامكس">⚠️ أرامكس: ' + tsEscapeHtml(bad) + '</span>' : '') +
       '<small class="rep-its">' + its + '</small><small>' + tsEscapeHtml(sub) + '</small></span><b class="mono">' + money(x.total) + '</b></div>' +
     '<div class="rep-m">' +
       (x.office ? '<i class="of"' + (offLog ? ' title="' + tsEscapeHtml(offLog) + '"' : '') + '>🏢 من طرفنا ' + money(x.office) + '</i>' : '') +
@@ -1583,7 +1605,7 @@ function renderReport(){
   return gs.map(gp => {
     const A = tsJsAttr(gp.bk), open = !!CASH_SH[gp.bk];
     return '<div class="cash-sh' + (open ? ' open' : '') + '">' +
-      '<div class="cash-sh-h" onclick="cashShToggle(\'' + A + '\')"><div class="t"><span>🚚 شحنة ' + tsEscapeHtml(gp.label) + '</span><small>اتسلّم ' + gp.cDone + ' من ' + gp.cust.length + ' عميل ' + (open ? '▲' : '▼') + '</small></div>' +
+      '<div class="cash-sh-h" onclick="cashShToggle(\'' + A + '\')"><div class="t"><span>🚚 شحنة ' + tsEscapeHtml(gp.label) + '</span><small>' + (gp.cBad ? '<em class="arx-flag">⚠️ ' + gp.cBad + ' مشكلة أرامكس</em> ' : '') + 'اتسلّم ' + gp.cDone + ' من ' + gp.cust.length + ' عميل ' + (open ? '▲' : '▼') + '</small></div>' +
         '<span>💰 الإجمالي</span><b style="color:var(--ink)">' + money(gp.total) + '</b>' +
         '<span>🏢 من طرفنا</span><b style="color:#1D4ED8">' + money(gp.office) + '</b>' +
         '<span style="flex:1 0 100%;height:0"></span>' +
@@ -2109,9 +2131,10 @@ function renderRoute(){
     const next = live.findIndex(l => !l.done && !l.hold);
     const unsureN = sh.stops.filter((s, i) => !live[i].done && !stopOut(s) && !routeSure(s)).length;
     const open = SHIP.open[bk] === true;
+    const badN = live.filter(l => !l.done && l.c && rowsBad(l.c.rows.filter(o => batchKey(o.arrivaldate) === bk))).length;
     let h = '<div class="route' + (open ? ' open' : '') + '">' +
       '<div class="rt-head" onclick="routeToggle(\'' + A + '\')"><b>🚚 شحنة ' + tsEscapeHtml(sh.label) + '</b>' +
-        '<small>اتسلّم ' + doneN + ' من ' + sh.stops.length + '</small>' + (ADMIN && SERVER_ASSIGN && shipFreeOrders(bk).n ? '<small>⚪ ' + shipFreeOrders(bk).n + ' مش متوزّع</small>' : '') + '<span>' + (open ? '▲' : '▼') + '</span></div>' +
+        '<small>اتسلّم ' + doneN + ' من ' + sh.stops.length + '</small>' + (badN ? '<small class="arx-flag">⚠️ ' + badN + ' مشكلة أرامكس</small>' : '') + (ADMIN && SERVER_ASSIGN && shipFreeOrders(bk).n ? '<small>⚪ ' + shipFreeOrders(bk).n + ' مش متوزّع</small>' : '') + '<span>' + (open ? '▲' : '▼') + '</span></div>' +
       '<div class="rt-body">' +
         '<div class="rt-big"><button class="btn sort" onclick="routeResort(\'' + A + '\')">🔀 رتّب حسب الأقرب</button>' + startSel + '</div>';
     const FREE = ADMIN && SERVER_ASSIGN ? shipFreeOrders(bk) : { n: 0 };
@@ -2136,13 +2159,14 @@ function renderRoute(){
       const OUT = stopOut(s);
       const sure = OUT || inf.conf === "ok" || inf.conf === "manual";
       const st = l.done ? '✅ تم التسليم' : l.hold ? '⏸️ مؤجل' : '📦 ' + l.ready + ' جاهز';
+      const bRow = !l.done && l.c ? l.c.rows.find(o => batchKey(o.arrivaldate) === bk && o.status !== "Delivered" && awbBad(o.awbStatus)) : null;
       const showSel = !l.done && !OUT && (!sure || ROUTE_EDIT === bk + "|" + s.key);
-      return '<div class="stop' + (l.done ? ' done' : l.hold ? ' hold' : '') + (i === next ? ' next' : '') + (!sure && !l.done ? ' unsure' : '') + '">' +
+      return '<div class="stop' + (l.done ? ' done' : l.hold ? ' hold' : '') + (bRow ? ' arx-bad' : '') + (i === next ? ' next' : '') + (!sure && !l.done ? ' unsure' : '') + '">' +
         '<span class="n">' + (l.done ? '✓' : i + 1) + '</span>' +
         '<div class="stop-b">' +
           (l.done ? '' : '<div class="stop-area">' + (OUT ? '<span class="area" style="background:#EEF2FF;color:#3730A3">🌍 ' + tsEscapeHtml(s.gov || "محافظة تانية") + '</span>' : routeAreaTag(inf, sure ? 'routeEditArea(\'' + A + '\',\'' + K + '\')' : '')) + '</div>') +
           '<div class="stop-nm" onclick="routeOpen(\'' + A + '\',\'' + K + '\')">' + tsEscapeHtml(s.name || "(بدون اسم)") + '</div>' +
-          '<div class="stop-s">' + (ADMIN && SERVER_ASSIGN && !l.done && l.c ? '<input type="checkbox" class="stop-ck"' + (SHIP_SEL[bk + "|" + s.key] ? ' checked' : '') + ' onclick="event.stopPropagation()" onchange="shipSel(\'' + A + '\',\'' + K + '\',this.checked)">' : '') + '<span>' + st + '</span>' + (ADMIN && !l.done ? shipWho(bk, l.c) : '') + '</div>' +
+          '<div class="stop-s">' + (ADMIN && SERVER_ASSIGN && !l.done && l.c ? '<input type="checkbox" class="stop-ck"' + (SHIP_SEL[bk + "|" + s.key] ? ' checked' : '') + ' onclick="event.stopPropagation()" onchange="shipSel(\'' + A + '\',\'' + K + '\',this.checked)">' : '') + '<span>' + st + '</span>' + (bRow ? '<span class="arx-flag">⚠️ أرامكس: ' + tsEscapeHtml(awbBad(bRow.awbStatus)) + '</span>' : '') + (ADMIN && !l.done ? shipWho(bk, l.c) : '') + '</div>' +
           (l.c ? rowsAwb(l.c.rows.filter(o => batchKey(o.arrivaldate) === bk)) : '') +
           (!l.done && !OUT && inf.conf === "warn" ? '<div class="stop-why">' + tsEscapeHtml(inf.why) + '</div>' : '') +
           (l.done ? '' : '<div class="stop-addr" onclick="routeOpen(\'' + A + '\',\'' + K + '\')">📍 ' + tsEscapeHtml([s.addr, s.gov].filter(Boolean).join(" — ") || "بدون عنوان") + '</div>') +
