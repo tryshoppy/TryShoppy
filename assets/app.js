@@ -390,19 +390,58 @@ function tsStatusOptionsHtml(current, opts){
 }
 
 /* 🏷️ الأصناف — نفس قيم حاسبة الموقع بالظبط (calculator.html)، لأنها
-   مفاتيح التسعير. أي شاشة موظفين بتطلب صنف بتستخدم القائمة دي. */
+   مفاتيح التسعير. أي شاشة موظفين بتطلب صنف بتستخدم القائمة دي.
+   (مراجعة 2 ديسمبر 2026 — نفس ترتيب ومفاتيح TRYSHOPPY_CATEGORY_BASE في function_calc.js) */
 const TS_CATEGORIES = [
-  'Clothes (Regular)', 'Jacket or BALTO', 'Electronics', 'Shoes (Regular)', 'Shoes (Boot)',
-  'Watches', 'Accessories', 'Cosmetics', 'Sunglasses', 'Food', 'CarParts',
-  'Vitamin or Supplements', 'Shampoo or Conditioner', 'Small Size Hand bag (women)',
-  'Back bag (or Lap bag)', 'Large Size Hand bag (women)', 'Stationary'
+  'Clothes (Regular)', 'Jackets & Coats', 'Shoes (Regular)', 'Shoes (Boot)',
+  'Handbag (women)', 'Backpack / Laptop / Large bag', 'Watches & Sunglasses', 'Accessories',
+  'Electronics', 'Vitamin or Supplements', 'Cosmetics', 'Hair & Body Care', 'Food',
+  'Toys & Baby', 'Home & Kitchen', 'Car Parts', 'Stationery & Books', 'Other'
 ];
+/* اسم فئة قديم ← الجديد (لو function_calc.js مش متحمّل في الصفحة، بنستخدم نفس الجدول هنا) */
+const TS_CATEGORY_ALIASES_FALLBACK = {
+  'Jacket or BALTO': 'Jackets & Coats', 'Small Size Hand bag (women)': 'Handbag (women)',
+  'Back bag (or Lap bag)': 'Backpack / Laptop / Large bag', 'Large Size Hand bag (women)': 'Backpack / Laptop / Large bag',
+  'Back bag': 'Backpack / Laptop / Large bag', 'Watches': 'Watches & Sunglasses', 'Sunglasses': 'Watches & Sunglasses',
+  'Shampoo or Conditioner': 'Hair & Body Care', 'CarParts': 'Car Parts', 'Stationary': 'Stationery & Books',
+  'Books': 'Stationery & Books', 'Toys': 'Toys & Baby'
+};
+function tsNormalizeCategory(v){
+  if(typeof tryShoppyNormalizeCategory === 'function') return tryShoppyNormalizeCategory(v);
+  const c = String(v == null ? '' : v).trim();
+  return Object.prototype.hasOwnProperty.call(TS_CATEGORY_ALIASES_FALLBACK, c) ? TS_CATEGORY_ALIASES_FALLBACK[c] : c;
+}
 function tsCategoryOptionsHtml(current){
-  const cur = String(current == null ? '' : current).trim();
+  const cur = tsNormalizeCategory(current);   // اسم قديم بيختار الفئة الجديدة بتاعته
   const list = TS_CATEGORIES.slice();
   if(cur && list.indexOf(cur) === -1) list.push(cur);   // صنف قديم مش في القائمة يفضل ظاهر
   return '<option value="">— اختر الصنف —</option>' +
     list.map(c => '<option value="' + tsEscapeHtml(c) + '"' + (c === cur ? ' selected' : '') + '>' + tsEscapeHtml(c) + '</option>').join('');
+}
+
+/* 🛂 تنبيهات العميل في الحاسبة (2 ديسمبر 2026 — قرار الإدارة):
+   • الدرونز ممنوعة تمامًا ← المنتج مايتضافش للسلة
+   • موبايلات / باور بانك / برفانات ← مقبولة، بس مع تنبيه إن خدمة العملاء
+     هتأكد الطلب نهائيًا قبل الشراء
+   • فئة "Other" ← السعر مبدئي والفريق بيأكده
+   اللينكات المختصرة (a.co) مابيبانش فيها اسم المنتج، فالتنبيه بيظهر كمان
+   حسب الفئة نفسها. بيرجّع { blocked, notes:[مفاتيح ترجمة] } */
+const TS_DRONE_RE = /\b(drones?|quadcopters?|dji (mini|air|mavic|avata|neo|flip|fpv)|fpv (drone|goggles))\b|درون|طائرة بدون طيار/;
+const TS_CONFIRM_PHONE_RE = /\b(iphone|smart ?phones?|cell ?phones?|mobile phones?|unlocked phones?|galaxy (s|z|a|note) ?\d+|pixel \d+[a-z]?|oneplus \d+)\b|موبايل/;
+const TS_CONFIRM_POWERBANK_RE = /\b(power ?banks?|portable (phone )?chargers?|battery (packs?|banks?))\b|باور ?بانك/;
+const TS_PHONE_ACCESSORY_RE = /\b(cases?|covers?|cables?|protectors?|holders?|mounts?|stands?|straps?|skins?|grips?|wallets?)\b/;
+const TS_CONFIRM_PERFUME_RE = /\b(perfumes?|colognes?|eau de (parfum|toilette)|fragrance(?![ -]?free))\b|برفان|بارفان|عطر/;
+function tsCustomerItemNotes(link, category){
+  const cat = tsNormalizeCategory(category);
+  const hay = tsLinkText(link);
+  const res = { blocked: false, notes: [] };
+  if(TS_DRONE_RE.test(hay)){ res.blocked = true; return res; }
+  // جراب / كابل للموبايل مش موبايل — بس الباور بانك تنبيهه ثابت حتى لو معاه كابل
+  const phone = (TS_CONFIRM_PHONE_RE.test(hay) && !TS_PHONE_ACCESSORY_RE.test(hay)) || TS_CONFIRM_POWERBANK_RE.test(hay);
+  if(cat === 'Electronics' || phone) res.notes.push('calc_note_confirm_electronics');
+  if(cat === 'Hair & Body Care' || TS_CONFIRM_PERFUME_RE.test(hay)) res.notes.push('calc_note_confirm_perfume');
+  if(cat === 'Other') res.notes.push('calc_note_other');
+  return res;
 }
 
 /* 📅 موعد الوصول بشكل مفهوم للعميل — الموظفين بيكتبوه بصيغ داخلية
@@ -664,12 +703,14 @@ const TS_RISK_RULES = [
   ['red', /\b(live (plants?|animals?|fish)|(plant|vegetable|flower|garden|heirloom)[ -]seeds?|seeds? for planting)\b|بذور زراعة|نباتات حية|حيوانات حية/, 'نباتات حية أو بذور زراعة أو حيوانات'],
   ['red', /\b(sex toys?|vibrators?|dildos?|adult toys?)\b/, 'منتجات للبالغين'],
   ['red', /\b(walkie[ -]?talkies?|two[ -]way radios?|ham radio|transceivers?|signal jammers?|jammers?|spy cam(era)?s?|hidden cam(era)?s?|nanny cam)\b|لاسلكي|جهاز تشويش|كاميرا تجسس/, 'لاسلكي / تشويش / كاميرا تجسس (يحتاج إلى ترخيص أو ممنوع)'],
+  ['red', /\b(drones?|quadcopters?|dji (mini|air|mavic|avata|neo|flip|fpv)|fpv (drone|goggles))\b|درون|طائرة (بدون طيار|درون)/, 'درون / طائرة بدون طيار — ممنوعة تمامًا'],
   ['red', /\b(body armou?r|plate carriers?|ballistic (vest|plate|helmet)|bulletproof|military uniforms?)\b|درع واقي|زي عسكري/, 'دروع واقية أو زي عسكري'],
   // 🟠 شحن خطر — مش ممنوع في السياسة بالضرورة، بس محتاج مراجعة قبل التأكيد
-  ['orange', /\b(lithium|li[ -]?ion|lipo|power ?banks?|power ?core|portable (phone )?chargers?|battery (packs?|banks?)|power ?stations?|solar generators?|jump ?starters?|e[ -]?bikes?|electric scooters?|hoverboards?|drones?)\b|ليثيوم|باور ?بانك|سكوتر كهرب/, 'بطارية ليثيوم / باور بانك / جهاز ببطارية كبيرة'],
+  ['orange', /\b(lithium|li[ -]?ion|lipo|power ?banks?|power ?core|portable (phone )?chargers?|battery (packs?|banks?)|power ?stations?|solar generators?|jump ?starters?|e[ -]?bikes?|electric scooters?|hoverboards?)\b|ليثيوم|باور ?بانك|سكوتر كهرب/, 'بطارية ليثيوم / باور بانك / جهاز ببطارية كبيرة — مقبول بعد تأكيد نهائي من خدمة العملاء'],
   ['orange', /\b(batter(y|ies)|rechargeable)\b|بطارية|بطاريات/, 'يحتوي على بطارية — تأكد من نوعها وحجمها'],
   ['orange', /\b(aerosols?|sprays?(?! bottles?)|spray ?paint|wd ?40|flammable|lighters?|lighter fluid|butane|propane|torch|gasoline|kerosene|fuel|nail polish|acetone|paint thinner|matches)\b|قابل للاشتعال|ولاعة|بوتاجاز|بخاخ|سبراي|اسبراي/, 'بخاخ مضغوط أو مادة قابلة للاشتعال'],
-  ['orange', /\b(perfumes?|colognes?|eau de (parfum|toilette)|fragrance(?![ -]?free))\b|برفان|بارفان|عطر|كولونيا/, 'عطر (سائل قابل للاشتعال أثناء الشحن)'],
+  ['orange', /\b(perfumes?|colognes?|eau de (parfum|toilette)|fragrance(?![ -]?free))\b|برفان|بارفان|عطر|كولونيا/, 'عطر (سائل قابل للاشتعال أثناء الشحن) — مقبول بعد تأكيد نهائي من خدمة العملاء'],
+  ['orange', /\b(iphone|smart ?phones?|cell ?phones?|mobile phones?|unlocked phones?|galaxy (s|z|a|note) ?\d+|pixel \d+[a-z]?|oneplus \d+)\b|موبايل|تليفون محمول|هاتف محمول/, 'موبايل — مقبول بعد تأكيد نهائي من خدمة العملاء (جمارك وتسجيل الجهاز)'],
   ['orange', /\b(pesticides?|insecticides?|herbicides?|poisons?|roach|rat killer|bait stations?|(bug|insect|roach|ant|pest|mosquito|fly|weed) (killer|killing|bait|spray)|killing (bait|gel|indoor)|bleach|ammonia|chlorine|lye|sodium hydroxide|drain cleaner|(hydrochloric|sulfuric|muriatic|nitric) acid)\b|مبيد|سم فئران/, 'مواد كيميائية أو مبيدات (الخطرة منها ممنوعة)'],
   ['orange', /\bneodymium|strong magnets?\b|مغناطيس قوي/, 'مغناطيس قوي'],
   ['orange', /\b(alcohol(?![ -]?free)|hemp)\b|كحول/, 'يحتوي على كحول أو قنّب — تأكد من المكونات'],
@@ -771,6 +812,10 @@ function tsProductRisk(o){
   if(out.some(r => r.msg.indexOf('مبيدات') !== -1)) for(let i = out.length - 1; i >= 0; i--) if(/^syringes?$/.test(out[i].word || '')) out.splice(i, 1);
   // بطارية ليثيوم بتغطي "فيه بطارية" — مانكررش الاتنين
   if(out.some(r => r.msg.indexOf('ليثيوم') !== -1)) for(let i = out.length - 1; i >= 0; i--) if(out[i].msg.indexOf('يحتوي على بطارية') === 0) out.splice(i, 1);
+  // 📱 جراب / شاحن / سكرينة للموبايل مش موبايل — مانحطش تنبيه الموبايل لو فيه كلمة إكسسوار
+  if(/\b(cases?|covers?|chargers?|charging|cables?|protectors?|holders?|mounts?|stands?|straps?|lens(es)?|skins?|grips?|wallets?|adapters?|docks?|tripods?)\b|جراب|شاحن|كابل|اسكرينة|سكرينة/.test(hay)) for(let i = out.length - 1; i >= 0; i--) if(out[i].msg.indexOf('موبايل') === 0) out.splice(i, 1);
+  // 🚁 الدرون (أحمر) بيغطي تنبيه البطارية — مانكررش
+  if(out.some(r => r.msg.indexOf('درون') === 0)) for(let i = out.length - 1; i >= 0; i--) if(out[i].level !== 'red' && /بطارية/.test(out[i].msg)) out.splice(i, 1);
 
   const w = parseFloat(o.weightG) || 0;
   const d = (o.dimsCm || []).map(x => parseFloat(x) || 0);
@@ -1232,15 +1277,15 @@ function tsRenderCartBadge(){
    الصفحة) فمش بنضيف تاني هناك. */
 const TS_CART_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.3 11.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2l1.6-7.3H6.1"/></svg>';
 const TS_CAT_I18N = {
-  'Clothes (Regular)':'cat_clothes','Jacket or BALTO':'cat_jacket','Electronics':'cat_electronics',
-  'Shoes (Regular)':'cat_shoes_regular','Shoes (Boot)':'cat_shoes_boot','Watches':'cat_watches',
-  'Accessories':'cat_accessories','Cosmetics':'cat_cosmetics','Sunglasses':'cat_sunglasses','Food':'cat_food',
-  'CarParts':'cat_carparts','Vitamin or Supplements':'cat_vitamins','Shampoo or Conditioner':'cat_shampoo',
-  'Small Size Hand bag (women)':'cat_bag_small','Back bag (or Lap bag)':'cat_bag_back',
-  'Large Size Hand bag (women)':'cat_bag_large','Stationary':'cat_stationary'
+  'Clothes (Regular)':'cat_clothes','Jackets & Coats':'cat_jacket','Shoes (Regular)':'cat_shoes_regular',
+  'Shoes (Boot)':'cat_shoes_boot','Handbag (women)':'cat_bag_small','Backpack / Laptop / Large bag':'cat_bag_back',
+  'Watches & Sunglasses':'cat_watches','Accessories':'cat_accessories','Electronics':'cat_electronics',
+  'Vitamin or Supplements':'cat_vitamins','Cosmetics':'cat_cosmetics','Hair & Body Care':'cat_shampoo',
+  'Food':'cat_food','Toys & Baby':'cat_toys_baby','Home & Kitchen':'cat_home_kitchen','Car Parts':'cat_carparts',
+  'Stationery & Books':'cat_stationary','Other':'cat_calc_other'
 };
 function tsCatName(v){
-  const k = TS_CAT_I18N[v];
+  const k = TS_CAT_I18N[tsNormalizeCategory(v)];   // الأسماء القديمة (سلة محفوظة) بتتترجم برضه
   return (k && typeof tsT === 'function') ? tsT(k) : (v || '');
 }
 function tsHostOf(url){

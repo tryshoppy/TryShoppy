@@ -44,20 +44,60 @@ function tryShoppyUsdFactor() {
 // روح لجدول TRYSHOPPY_CATEGORY_ADJUSTMENT تحت (فيه شرح تفصيلي) —
 // ده الجدول المخصص للنسب، وده الوحيد اللي بيأثر على السعر النهائي
 // كامل مش على جزء من التكلفة بس.
+// 🏷️ فئات الحاسبة — مراجعة 2 ديسمبر 2026 (مبنية على 885 طلب فعلي):
+//   • اتدمجت الفئات اللي محدش كان بيستخدمها: نظارات الشمس مع الساعات،
+//     الشامبو بقى "عناية بالشعر والجسم" (ومعاه البرفانات)، والشنط 3 بقوا 2
+//   • اتضافت: ألعاب وأطفال، منزل ومطبخ، و"Other" (السعر مبدئي والفريق يأكده)
+//     — عشان Accessories ترجع للإكسسوارات الخفيفة بس وماتبقاش "أي حاجة"
+//   • اتصلحت أسماء: Stationary → Stationery & Books، Jacket or BALTO →
+//     Jackets & Coats، CarParts → Car Parts
+//   ⚠️ الأسماء القديمة لسه شغالة (TRYSHOPPY_CATEGORY_ALIASES تحت) عشان
+//      الطلبات القديمة في الشيت، وسلال العملاء المحفوظة، والأدوات اللي
+//      بتبعت الاسم القديم — بتتحول تلقائيًا للفئة الجديدة.
+//   ✏️ عايز تضيف فئة؟ ضيفها في الـ 3 جداول هنا (BASE / WEIGHT_RATES /
+//      ADJUSTMENT) + القوايم في calculator.html و calculatorOP.html و
+//      DirectOrder.html و TS_CATEGORIES في assets/app.js + ترجمتها في i18n.js
 const TRYSHOPPY_CATEGORY_BASE = {
-  "Clothes (Regular)": 100, "Jacket or BALTO": 350, "Electronics": 400, "Shoes (Regular)": 450,
-  "Food": 200, "Sunglasses": 300, "Shoes (Boot)": 500, "Watches": 150, "Accessories": 200,
-  "Cosmetics": 300, "CarParts": 400, "Vitamin or Supplements": 370, "Shampoo or Conditioner": 300,
-  "Small Size Hand bag (women)": 150, "Back bag (or Lap bag)": 400, "Large Size Hand bag (women)": 350, "Stationary": 200
+  "Clothes (Regular)": 100, "Jackets & Coats": 350, "Shoes (Regular)": 450, "Shoes (Boot)": 500,
+  "Handbag (women)": 150, "Backpack / Laptop / Large bag": 400, "Watches & Sunglasses": 150,
+  "Accessories": 200, "Electronics": 400, "Vitamin or Supplements": 370, "Cosmetics": 300,
+  "Hair & Body Care": 300, "Food": 200, "Toys & Baby": 200, "Home & Kitchen": 200,
+  "Car Parts": 400, "Stationery & Books": 200, "Other": 400
 };
 
 // جدول: سعر الجرام لكل فئة (يستخدم لو الوزن أعلى من 300 جرام)
 const TRYSHOPPY_WEIGHT_RATES = {
-  "Clothes (Regular)": 30, "Jacket or BALTO": 30, "Electronics": 80, "Shoes (Regular)": 35,
-  "Food": 35, "Sunglasses": 40, "Shoes (Boot)": 35, "Watches": 30, "Accessories": 40,
-  "Cosmetics": 80, "CarParts": 50, "Vitamin or Supplements": 110, "Shampoo or Conditioner": 110,
-  "Small Size Hand bag (women)": 35, "Back bag (or Lap bag)": 35, "Large Size Hand bag (women)": 35, "Stationary": 35
+  "Clothes (Regular)": 30, "Jackets & Coats": 30, "Shoes (Regular)": 35, "Shoes (Boot)": 35,
+  "Handbag (women)": 35, "Backpack / Laptop / Large bag": 35, "Watches & Sunglasses": 30,
+  "Accessories": 40, "Electronics": 80, "Vitamin or Supplements": 110, "Cosmetics": 80,
+  "Hair & Body Care": 110, "Food": 35, "Toys & Baby": 40, "Home & Kitchen": 40,
+  "Car Parts": 50, "Stationery & Books": 35, "Other": 50
 };
+
+// 🔁 الأسماء القديمة ← الفئة الجديدة (مراجعة 2 ديسمبر 2026). أي اسم هنا
+// بيتحسب بأسعار الفئة الجديدة. "Toys" و "Books" و "Back bag" اتكتبوا بالإيد
+// في الشيت قبل كده (ماكانوش في القايمة).
+const TRYSHOPPY_CATEGORY_ALIASES = {
+  "Jacket or BALTO": "Jackets & Coats",
+  "Small Size Hand bag (women)": "Handbag (women)",
+  "Back bag (or Lap bag)": "Backpack / Laptop / Large bag",
+  "Large Size Hand bag (women)": "Backpack / Laptop / Large bag",
+  "Back bag": "Backpack / Laptop / Large bag",
+  "Watches": "Watches & Sunglasses",
+  "Sunglasses": "Watches & Sunglasses",
+  "Shampoo or Conditioner": "Hair & Body Care",
+  "CarParts": "Car Parts",
+  "Stationary": "Stationery & Books",
+  "Books": "Stationery & Books",
+  "Toys": "Toys & Baby"
+};
+
+/** بيرجّع اسم الفئة الحالي: لو الاسم قديم بيحوّله للجديد، ولو جديد بيرجّعه زي ما هو.
+ *  (المسافات الزيادة في الأول والآخر بتتشال — الشيت فيه قيم زي "Food ") */
+function tryShoppyNormalizeCategory(category) {
+  const c = String(category == null ? "" : category).trim();
+  return Object.prototype.hasOwnProperty.call(TRYSHOPPY_CATEGORY_ALIASES, c) ? TRYSHOPPY_CATEGORY_ALIASES[c] : c;
+}
 
 // ============================================
 //   🎛️ معاملات التعديل على السعر النهائي (اضرب بس، متلمسش الحسبة)
@@ -115,26 +155,35 @@ const TRYSHOPPY_CATEGORY_ADJUSTMENT = {
   //    هامش الحاسبة المتوقع على المحفظة بعد التعديل: ~26–28%
   // ═══════════════════════════════════════════════════════════
 
+  //  🔄 مراجعة 2 ديسمبر 2026 (تنظيم الفئات):
+  //    • الأكل وقطع الغيار: من 0.94 و 0.95 لـ 1.00 (هامشهم كان ~6–7% بس)
+  //    • الفئات المدموجة أخدت أرقام الفئة اللي عليها طلبات فعلًا
+  //      (الساعات، شنطة اليد الصغيرة، شنطة الظهر، الشامبو)
+  //    • الفئات الجديدة (ألعاب/منزل/Other) من غير خصم (1.00) لحد ما تبان أرقامها
+
   // ── فئات كثيفة (وزنها خفيف وقيمتها عالية) = هامش سمين ──
-  "Shampoo or Conditioner": 0.90,       // -10%  (هامش بعده ~44%)
+  "Hair & Body Care": 0.90,             // -10%  (~44%) — كانت Shampoo or Conditioner
   "Cosmetics": 0.90,                    // -10%  (~29%)
-  "Sunglasses": 0.92,                   // -8%   (~26%)
   "Vitamin or Supplements": 0.96,       // -4%   (~37%) طلب قوي فمش محتاج خصم أكبر
   "Accessories": 0.96,                  // -4%   (~28%)
-  "Watches": 0.97,                      // -3%   (~22%)
+  "Watches & Sunglasses": 0.97,         // -3%   (~22%) — كانت Watches (Sunglasses كانت 0.92 ومفيش عليها طلبات)
   "Electronics": 0.95,                  // -5%   (~23%)
 
   // ── فئات تقيلة/ضخمة = هامش أضيق، الخصم هنا بحد أقصى 8% ──
-  "Stationary": 0.92,                   // -8%   (~19%)
+  "Stationery & Books": 0.92,           // -8%   (~19%) — كانت Stationary
   "Shoes (Regular)": 0.92,              // -8%   (~19%)
-  "Back bag (or Lap bag)": 0.92,        // -8%   (~19%)
-  "Small Size Hand bag (women)": 0.92,  // -8%   (~16%)
-  "Large Size Hand bag (women)": 0.93,  // -7%   (~16%)
-  "Jacket or BALTO": 0.92,              // -8%   (~12%) ⚠️ هامش ضيق
+  "Backpack / Laptop / Large bag": 0.92,// -8%   (~19%) — كانت Back bag + Large hand bag
+  "Handbag (women)": 0.92,              // -8%   (~16%) — كانت Small Size Hand bag
+  "Jackets & Coats": 0.92,              // -8%   (~12%) ⚠️ هامش ضيق — كانت Jacket or BALTO
   "Clothes (Regular)": 1.00,            // 0%    (~15%) — مراجعة 19 أكتوبر 2026: اتشال الخصم (كان 0.92 وهامشه ~5–9% على شحن 1280)
   "Shoes (Boot)": 0.92,                 // -8%   (~12%) ⚠️ هامش ضيق
-  "CarParts": 0.95,                     // -5%   (~7%)  ⚠️ هامش ضيق جدًا
-  "Food": 0.94                          // -6%   (~6%)  ⚠️ هامش ضيق جدًا
+  "Car Parts": 1.00,                    // 0%    — مراجعة 2 ديسمبر 2026 (كانت 0.95 وهامشها ~7%)
+  "Food": 1.00,                         // 0%    — مراجعة 2 ديسمبر 2026 (كانت 0.94 وهامشها ~6%)
+
+  // ── فئات جديدة (2 ديسمبر 2026) — من غير خصم ──
+  "Toys & Baby": 1.00,                  // غالبًا ضخمة (وزن حجمي) — زي أغطية عربيات الأطفال
+  "Home & Kitchen": 1.00,               // أدوات منزل ومطبخ وعدد
+  "Other": 1.00                         // أي حاجة مش في القايمة — السعر مبدئي والفريق بيأكده
 };
 
 // 🛡️ حماية من غلطة كتابة بسيطة (رقم فيه حرف بالغلط، فاصلة زيادة،
@@ -195,12 +244,14 @@ function tryShoppyRoundSmart(price) {
  *
  * @param {Object} p
  * @param {number} p.usd        - سعر المنتج بالدولار (سعر الوحدة، قبل ضرب الكمية)
- * @param {string} p.category   - الفئة (لازم تطابق مفاتيح TRYSHOPPY_CATEGORY_BASE)
+ * @param {string} p.category   - الفئة (مفاتيح TRYSHOPPY_CATEGORY_BASE، أو اسم قديم من TRYSHOPPY_CATEGORY_ALIASES)
  * @param {number} p.weightGrams- الوزن المستخدم في الحساب بالجرام (فعلي أو حجمي، الأكبر منهم)
  * @param {number} [p.quantity=1] - الكمية (لو الحاسبة معندهاش حقل كمية، سيبها فاضية وهتاخد 1)
  * @returns {{ finalPrice:number, basicPrice:number, weightPrice:number }}
  */
 function tryShoppyCalculatePrice({ usd, category, weightGrams, quantity = 1 }) {
+  // 🔁 اسم فئة قديم (طلب قديم / سلة محفوظة) ← الفئة الجديدة بتاعته
+  category = tryShoppyNormalizeCategory(category);
   // 🛡️ تأكيد الفئة قبل الحساب (13 Nov 2026): اسم فئة مش موجود في الجدول
   // بالحرف (مثلاً "Shoes" بدل "Shoes (Regular)") كان بيتحسب من غير تكلفة
   // الفئة ولا سعر وزنها، فيطلع سعر أقل من الصح من غير أي تحذير. دلوقتي
