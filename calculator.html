@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#F9C22E">
 <link rel="icon" href="assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=20261113e">
+<link rel="stylesheet" href="assets/style.css?v=20261202a">
 <link rel="canonical" href="https://try-shoppy.com/calculator.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Try Shoppy">
@@ -111,6 +111,53 @@ input:read-only{background:var(--yellow-50);color:var(--yellow-ink);font-weight:
 .cart-total-row{display:flex;justify-content:space-between;align-items:center;padding:18px 4px;font-weight:800;
   font-size:17px;border-top:1px dashed var(--line-2);margin:8px 0 20px}
 .cart-total-row span:last-child{color:var(--ok);font-family:var(--fm)}
+
+/* 🧾 order lines — shared by the cart (step 2) and the review (step 3) */
+.oi{display:flex;gap:12px;padding:14px;border:1px solid var(--line);border-radius:var(--r2);margin-bottom:10px;background:var(--white)}
+.oi-n{width:26px;height:26px;border-radius:8px;background:var(--blue-700);color:#fff;font-family:var(--fm);font-weight:800;font-size:12px;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+.oi-body{flex:1;min-width:0}
+.oi-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.oi-cat{font-weight:800;font-size:14.5px;color:var(--ink)}
+.oi-price{font-family:var(--fm);font-weight:800;font-size:15px;color:var(--ink);white-space:nowrap}
+.oi-link{display:inline-flex;align-items:center;gap:5px;margin-top:5px;font-size:12.5px;font-weight:700;color:var(--blue-link);
+  direction:ltr;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oi-link:hover{text-decoration:underline}
+.oi-nolink{font-size:12.5px;color:var(--err);font-weight:700;margin-top:5px}
+.oi-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.oi-chip{font-size:12px;font-weight:700;color:var(--ink-2);background:var(--blue-50);border-radius:999px;padding:4px 10px;max-width:100%;overflow-wrap:anywhere}
+.oi-chip b{color:var(--ink);font-weight:800}
+.oi-chip.vol{background:var(--yellow-50);color:var(--yellow-ink)}
+.oi-note{margin-top:9px;font-size:12.5px;line-height:1.55;color:var(--ink-2);background:var(--yellow-50);border:1px solid var(--yellow-100);
+  border-radius:var(--r-sm);padding:8px 11px;overflow-wrap:anywhere}
+.oi-note b{color:var(--yellow-ink)}
+.oi-acts{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px}
+.oi-qty{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;height:34px}
+.oi-qty button{width:34px;border:0;background:var(--blue-50);color:var(--blue-700);font-size:17px;font-weight:800;cursor:pointer}
+.oi-qty button:disabled{opacity:.35;cursor:not-allowed}
+.oi-qty span{min-width:36px;display:flex;align-items:center;justify-content:center;font-family:var(--fm);font-weight:700;font-size:13.5px}
+.oi-per{font-size:11.5px;color:var(--ink-3);margin-top:3px;text-align:end}
+.co-hint{margin:-10px 0 18px}
+.co-review{border:1.5px solid var(--blue-100,#DCE1F2);background:var(--page,#F7F8FC);border-radius:var(--r3);padding:16px;margin:22px 0 16px}
+.co-review-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.co-review-head h4{margin:0;font-size:15px;font-weight:800;color:var(--ink)}
+.co-review-head p{margin:4px 0 0;font-size:12.5px;color:var(--ink-3);line-height:1.5}
+.co-edit{flex-shrink:0;background:var(--white);border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 12px;font:inherit;font-size:12.5px;
+  font-weight:800;color:var(--blue-700);cursor:pointer}
+.co-edit:hover{border-color:var(--blue-300,#9AA6D6)}
+.co-review .oi{margin-bottom:8px}
+.co-total{display:flex;justify-content:space-between;align-items:center;padding:12px 4px 2px;font-weight:800;font-size:16px;color:var(--ink)}
+.co-total .v{color:var(--ok);font-family:var(--fm);font-size:18px;white-space:nowrap}
+.co-total small{display:block;font-size:12px;font-weight:600;color:var(--ink-3)}
+.co-trust{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:7px}
+.co-trust li{font-size:12.5px;color:var(--ink-2);line-height:1.55;padding-inline-start:22px;position:relative}
+.co-trust li::before{content:'✓';position:absolute;inset-inline-start:2px;color:var(--ok);font-weight:900}
+.co-trust a{color:var(--blue-link);font-weight:700}
+@media(max-width:560px){
+  .oi{padding:12px;gap:10px}
+  .co-review{padding:12px;margin-inline:-4px}
+  .co-review-head p{display:none}
+}
 
 /* success */
 .success-box{background:var(--ok-bg);border:1px solid rgba(14,159,110,.2);border-radius:var(--r3);
@@ -423,7 +470,8 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
         <span id="cartTotalDisplay">0 EGP</span>
       </div>
       <!-- 💵 الإجمالي ممكن يعدّي 10,000 حتى لو كل منتج لوحده أقل — العربون بيتحسب على الطلب كله -->
-      <div class="result-note hidden" id="cartDepositNote" style="margin:-4px 0 12px;text-align:center" data-i18n="calc_result_deposit_note"></div>
+      <!-- 🐛→✅ كانت بنص أبيض على خلفية بيضا (ستايل صندوق السعر الكحلي) فمكانتش بتبان خالص -->
+      <div class="result-note hidden" id="cartDepositNote" style="margin:-4px 0 12px;background:var(--yellow-50);color:var(--yellow-ink);border:1px solid var(--yellow-100)" data-i18n="calc_result_deposit_note"></div>
       <button class="btn btn-dark btn-lg btn-block" type="button" onclick="goToCheckout()" data-i18n="calc_btn_checkout">✅ Checkout</button>
       <button class="btn btn-ghost btn-block" type="button" style="margin-top:10px" onclick="backToAddItem()" data-i18n="calc_btn_additem">➕ Add Another Item</button>
       <ul class="ts-trust"><li data-i18n="tr_co_1">No payment is taken on this page.</li><li data-i18n="tr_calc_2">The price includes international shipping, customs and delivery to your address.</li><li data-i18n="tr_co_3">Cancel free of charge any time before we purchase — <a href="cancellation-policy.html">cancellation policy</a>.</li></ul>
@@ -432,13 +480,14 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
     <!-- ================= STEP 3: checkout (customer info) ================= -->
     <div id="stepCheckout" class="hidden">
       <div class="shipping-head">📍 <span data-i18n="calc_shipping_title">Shipping Details</span></div>
+      <p class="fhint co-hint" data-i18n="co_details_hint">Where should we deliver? We also use this number to review the order with you before buying.</p>
 
-      <div class="field"><label for="customerName" data-i18n="calc_name_label">Full Name</label><input id="customerName" autocomplete="name" data-i18n-ph="calc_name_ph" placeholder="Enter your full name"></div>
+      <div class="field"><label for="customerName"><span data-i18n="calc_name_label">Full Name</span> <span class="req">*</span></label><input id="customerName" autocomplete="name" data-i18n-ph="calc_name_ph" placeholder="Enter your full name"></div>
       <div class="field"><label for="customerEmail" data-i18n="lbl_email_optional">Email (optional — for order confirmation)</label><input id="customerEmail" type="email" inputmode="email" placeholder="name@example.com"></div>
       <div class="row">
-        <div class="field"><label for="phone" data-i18n="calc_phone_label">Phone Number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label for="phone"><span data-i18n="calc_phone_label">Phone Number</span> <span class="req">*</span></label><input id="phone" type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" placeholder="01xxxxxxxxx"></div>
         <div class="field">
-          <label for="governorate" data-i18n="calc_gov_label">Governorate</label>
+          <label for="governorate"><span data-i18n="calc_gov_label">Governorate</span> <span class="req">*</span></label>
           <select id="governorate">
             <option value="" data-i18n="calc_gov_select">Select governorate...</option>
             <option value="القاهرة" data-i18n="gov_cairo">Cairo</option>
@@ -471,13 +520,28 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
           </select>
         </div>
       </div>
-      <div class="field"><label for="address" data-i18n="calc_address_label">Detailed Address</label><textarea id="address" rows="2" data-i18n-ph="calc_address_ph" placeholder="Building number, street name, apartment..."></textarea></div>
+      <div class="field"><label for="address"><span data-i18n="calc_address_label">Detailed Address</span> <span class="req">*</span></label><textarea id="address" rows="2" data-i18n-ph="calc_address_ph" placeholder="Building number, street name, apartment..."></textarea></div>
 
-      <div class="ts-trust-box"><h4 data-i18n="tr_co_title">Before you confirm</h4><ul class="ts-trust"><li data-i18n="tr_co_1">No payment is taken on this page.</li><li data-i18n="tr_co_2">We contact you to review the order before we buy anything.</li><li data-i18n="tr_co_3">Cancel free of charge any time before we purchase — <a href="cancellation-policy.html">cancellation policy</a>.</li><li data-i18n="tr_calc_3">Arrives damaged, defective or not as ordered? That is our responsibility — <a href="returns-policy.html">returns policy</a>.</li><li data-i18n="tr_co_4">Your details are used only for your order and its delivery — <a href="privacy.html">privacy policy</a>.</li></ul></div>
-      <!-- 🧾 (1 ديسمبر) ملخص الطلب جنب زرار التأكيد — العميل كان بيأكد من غير ما يشوف الإجمالي -->
-    <div id="coSummary" class="cart-total-row" style="margin:6px 0 4px"></div>
-    <div id="coDepositNote" class="result-note hidden" style="margin:0 0 12px;background:var(--yellow-50);color:var(--yellow-ink);border:1px solid var(--yellow-100)"></div>
-    <button id="confirmBtn" class="btn btn-primary btn-lg btn-block" type="button" onclick="confirmOrder()" data-i18n="calc_btn_confirm_all">Confirm All Orders</button>
+      <!-- 🧾 (2 ديسمبر) مراجعة الطلب كاملة تحت بيانات العميل وفوق زرار التأكيد على طول:
+           كل منتج برابطه وكميته ومقاسه ولونه وملاحظاته وسعره — آخر حاجة العميل
+           بيشوفها قبل ما يدوس "تأكيد" هي بالظبط اللي هنشتريه، ولو فيه غلط
+           "تعديل" بترجّعه للسلة. (قبل كده كان فيه سطر "1 منتج — 5,050" بس) -->
+      <div class="co-review" id="coReview">
+        <div class="co-review-head">
+          <div><h4>🧾 <span data-i18n="co_review_t">Review your order</span></h4><p data-i18n="co_review_d">This is exactly what we'll buy for you — check the link, quantity, size and notes.</p></div>
+          <button type="button" class="co-edit" onclick="showStep('cart')" data-i18n="co_edit">✏️ Edit</button>
+        </div>
+        <div id="coItems"></div>
+        <div id="coSummary" class="co-total"></div>
+        <div id="coDepositNote" class="result-note hidden" style="margin:10px 0 0;background:var(--yellow-50);color:var(--yellow-ink);border:1px solid var(--yellow-100)"></div>
+      </div>
+      <button id="confirmBtn" class="btn btn-primary btn-lg btn-block" type="button" onclick="confirmOrder()">Confirm Order</button>
+      <ul class="co-trust">
+        <li data-i18n="tr_co_1">No payment is taken on this page.</li>
+        <li data-i18n="tr_co_2">We contact you to review the order before we buy anything.</li>
+        <li data-i18n="tr_co_3">Cancel free of charge any time before we purchase — <a href="cancellation-policy.html">cancellation policy</a>.</li>
+        <li data-i18n="tr_co_4">Your details are used only for your order and its delivery — <a href="privacy.html">privacy policy</a>.</li>
+      </ul>
       <button class="btn btn-ghost btn-block" type="button" style="margin-top:10px" onclick="showStep('cart')" data-i18n="calc_btn_back_cart">← Back to Cart</button>
     </div>
 
@@ -557,8 +621,8 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
 </footer>
 <script src="assets/config.js?v=20261017b"></script>
 <script src="assets/gtag.js?v=20261017b"></script>
-<script src="assets/i18n.js?v=20261113e"></script>
-<script src="assets/app.js?v=20261110a"></script>
+<script src="assets/i18n.js?v=20261202a"></script>
+<script src="assets/app.js?v=20261202a"></script>
 <script>
 tsInitNav();
 let finalPrice=0, usdTotal=0, lastOrders=[], lastChargeableWeight=0, lastUsedVolumetric=false;
@@ -574,8 +638,29 @@ function showStep(step){
 /* prefill from logged-in session */
 (function(){const s=tsGetSession();if(s){if(s.name)document.getElementById('customerName').value=s.name;if(s.phone)document.getElementById('phone').value=s.phone;if(s.email)document.getElementById('customerEmail').value=s.email;if(s.address)document.getElementById('address').value=s.address;if(s.governorate){const g=document.getElementById('governorate');for(const o of g.options)if(o.value===s.governorate)o.selected=true;}}})();
 
-/* لو فيه عناصر متسيبة في السلة من زيارة سابقة (قفل المتصفح قبل ما يكمل)، نورّيها على طول */
-(function(){ renderCalcCartBadge(); if(tsGetCalcCart().length){ renderCart(); showStep('cart'); } })();
+/* 📇 (2 ديسمبر) العميل من غير حساب: بيانات التوصيل بتتحفظ على جهازه بعد أول طلب
+   ناجح وبتتملى لوحدها المرة الجاية — الحساب المسجّل له الأولوية دايمًا */
+const TS_CO_KEY='ts_checkout_info';
+(function(){
+  if(tsGetSession()) return;
+  let d=null; try{ d=JSON.parse(localStorage.getItem(TS_CO_KEY)); }catch(e){}
+  if(!d) return;
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el && !el.value && v) el.value=v; };
+  set('customerName',d.name); set('phone',d.phone); set('customerEmail',d.email); set('address',d.address);
+  if(d.governorate){ const g=document.getElementById('governorate'); if(!g.value) g.value=d.governorate; }
+})();
+function saveCheckoutInfo(o){ try{ localStorage.setItem(TS_CO_KEY, JSON.stringify(o)); }catch(e){} }
+
+/* لو فيه عناصر متسيبة في السلة من زيارة سابقة (قفل المتصفح قبل ما يكمل)، نورّيها على طول.
+   جاي من سلة الهيدر بـ "إتمام الطلب" (calculator.html#checkout) → على بيانات الشحن على طول */
+(function(){
+  renderCalcCartBadge();
+  if(!tsGetCalcCart().length) return;
+  renderCart();
+  if(location.hash==='#checkout'){ renderCheckoutSummary(); showStep('checkout'); }
+  else showStep('cart');
+  if(location.hash) history.replaceState(null,'',location.pathname+location.search);
+})();
 
 function generateOrder(){return'TRY'+Math.floor(10000000+Math.random()*90000000);}
 function checkCountry(){const v=document.getElementById('country').value;document.getElementById('countryMsg').classList.toggle('hidden',v!=='OTHER');}
@@ -895,44 +980,77 @@ function openCartFromAnywhere(){
 
 /* اسم الفئة بلغة الصفحة (من قايمة الفئات نفسها) بدل الاسم الإنجليزي الداخلي */
 function tsCategoryLabel(v){
+  if(typeof tsCatName==='function' && TS_CAT_I18N[v]) return tsCatName(v);   // قبل applyI18N الخيارات لسه إنجليزي
   const o=[...document.getElementById('category').options].find(x=>x.value===v);
   return o && v ? o.textContent : (v||'');
+}
+
+/* 🧾 سطر منتج واحد — نفس الشكل في السلة (خطوة 2، بكمية تتعدّل وزرار حذف)
+   وفي مراجعة الطلب (خطوة 3، للقراءة بس). كل حاجة كتبها العميل ظاهرة:
+   الرابط، الكمية، المقاس، اللون، الملاحظات، والوزن اللي اتحسب بيه السعر. */
+function orderItemHtml(item, idx, editable){
+  const ar=TS_LANG==='ar';
+  // 🔒 الرابط جاي من العميل (أو من ?link= في الرابط) — من غير تنضيف كان
+  // رابط javascript:… بيتحط في href ويشتغل لما حد يدوس عليه
+  const host=(()=>{ try{ const u=new URL(item.link); return u.hostname.replace(/^www\./,'')+(u.pathname.length>1?u.pathname.slice(0,22)+(u.pathname.length>22?'…':''):''); }catch(e){ return ''; } })();
+  const linkHtml = item.link
+    ? '<a class="oi-link" href="'+tsSafeHref(item.link)+'" target="_blank" rel="noopener noreferrer" title="'+tsEscapeHtml(item.link)+'">🔗 '+tsEscapeHtml(host || (item.link.length>42?item.link.slice(0,42)+'…':item.link))+' ↗</a>'
+    : '<div class="oi-nolink">'+tsT('c2_err_link_req')+'</div>';
+  /* ⚖️ (1 ديسمبر) الوزن اللي اتحسب بيه السعر — لو الوزن الحجمي هو اللي اتحسب
+     (أبعاد كبيرة) العميل يشوفه ويصلّح الأبعاد لو غلط */
+  const wg=parseFloat(item.weightGrams)||0, vol=wg>(parseFloat(item.actualWeightGrams)||0)+1;
+  const wTxt = wg>0 ? '⚖️ '+(wg>=1000 ? (wg/1000).toLocaleString('en-US',{maximumFractionDigits:2})+(ar?' كجم':' kg') : Math.round(wg)+(ar?' جم':' g'))+
+               (ar?' للقطعة':' / item')+(vol?(ar?' (وزن حجمي)':' (volumetric)'):'') : '';
+  const chip=(k,v)=>'<span class="oi-chip">'+tsT(k)+': <b><bdi>'+tsEscapeHtml(v)+'</bdi></b></span>';
+  const chips=[
+    editable ? '' : chip('calc_cart_item_qty', item.qty),
+    item.size  ? chip('calc_size_ph', item.size)  : '',
+    item.color ? chip('calc_color_ph', item.color) : '',
+    wTxt ? '<span class="oi-chip'+(vol?' vol':'')+'">'+wTxt+'</span>' : ''
+  ].filter(Boolean).join('');
+  const note = item.notes ? '<div class="oi-note"><b>📝 '+tsT('calc_notes_ph')+':</b> <bdi>'+tsEscapeHtml(item.notes)+'</bdi></div>' : '';
+  const qty=parseInt(item.qty)||1, price=parseFloat(item.finalPrice)||0, id=tsJsAttr(item.tempId);
+  const per = qty>1 ? '<div class="oi-per">≈ '+Math.round(price/qty).toLocaleString('en-US')+(ar?' جنيه للقطعة':' EGP each')+'</div>' : '';
+  const acts = editable
+    ? '<div class="oi-acts"><div class="oi-qty" role="group" aria-label="'+tsT('calc_cart_item_qty')+'">'+
+        '<button type="button" onclick="changeCartQty(\''+id+'\',-1)" aria-label="−"'+(qty<=1?' disabled':'')+'>−</button>'+
+        '<span>'+qty+'</span>'+
+        '<button type="button" onclick="changeCartQty(\''+id+'\',1)" aria-label="+"'+(qty>=999?' disabled':'')+'>+</button></div>'+
+        '<button class="cart-item-remove" style="margin:0" onclick="removeCartItem(\''+id+'\')">🗑 '+tsT('calc_cart_remove')+'</button></div>'
+    : '';
+  return '<div class="oi">'+
+    '<div class="oi-n">'+(idx+1)+'</div>'+
+    '<div class="oi-body">'+
+      '<div class="oi-top"><span class="oi-cat">'+tsEscapeHtml(tsCategoryLabel(item.category))+'</span><span class="oi-price" dir="ltr">'+price.toLocaleString('en-US')+' EGP</span></div>'+
+      per+linkHtml+
+      (chips?'<div class="oi-chips">'+chips+'</div>':'')+
+      note+acts+
+    '</div></div>';
 }
 
 function renderCart(){
   renderCalcCartBadge();
   const cart=tsGetCalcCart();
-  const list=document.getElementById('cartItemsList');
-  list.innerHTML = cart.map(item=>{
-    // 🔒 الرابط جاي من العميل (أو من ?link= في الرابط) — من غير تنضيف كان
-    // رابط javascript:… بيتحط في href ويشتغل لما حد يدوس عليه
-    const host = (()=>{ try{ return new URL(item.link).hostname.replace(/^www\./,''); }catch(e){ return ''; } })();
-    const linkHtml = item.link
-      ? '<a href="'+tsSafeHref(item.link)+'" target="_blank" rel="noopener noreferrer">🔗 '+tsEscapeHtml(host || (item.link.length>42?item.link.slice(0,42)+'…':item.link))+'</a>'
-      : '—';
-    const specs = [item.size, item.color, item.notes].filter(Boolean).map(tsEscapeHtml).join(' · ');
-    /* ⚖️ (1 ديسمبر) الوزن اللي اتحسب بيه السعر بيظهر في السلة قبل التأكيد — لو
-       الوزن الحجمي هو اللي اتحسب (أبعاد كبيرة) العميل يشوفه ويصلّح الأبعاد لو غلط */
-    const wg = parseFloat(item.weightGrams) || 0, vol = wg > (parseFloat(item.actualWeightGrams) || 0) + 1;
-    const wTxt = wg > 0 ? '⚖️ ' + (wg >= 1000 ? (wg/1000).toLocaleString('en-US',{maximumFractionDigits:2}) + (TS_LANG==='ar'?' كجم':' kg') : Math.round(wg) + (TS_LANG==='ar'?' جم':' g')) +
-                 (TS_LANG==='ar'?' للقطعة':' per item') + (vol ? (TS_LANG==='ar'?' (وزن حجمي)':' (volumetric)') : '') : '';
-    return '<div class="cart-item">'+
-      '<div class="cart-item-info">'+
-        '<div class="cart-item-cat">'+tsEscapeHtml(tsCategoryLabel(item.category))+'</div>'+
-        '<div class="cart-item-link">'+linkHtml+'</div>'+
-        '<div class="cart-item-meta">'+tsT('calc_cart_item_qty')+': '+tsEscapeHtml(item.qty)+(specs?' · '+specs:'')+'</div>'+
-        (wTxt ? '<div class="cart-item-meta"'+(vol?' style="color:var(--yellow-ink);font-weight:700"':'')+'>'+wTxt+'</div>' : '')+
-      '</div>'+
-      '<div class="cart-item-right">'+
-        '<div class="cart-item-price">'+(parseFloat(item.finalPrice)||0).toLocaleString()+' EGP</div>'+
-        '<button class="cart-item-remove" onclick="removeCartItem(\''+tsJsAttr(item.tempId)+'\')">🗑 '+tsT('calc_cart_remove')+'</button>'+
-      '</div>'+
-    '</div>';
-  }).join('');
+  document.getElementById('cartItemsList').innerHTML = cart.map((item,i)=>orderItemHtml(item,i,true)).join('');
   document.getElementById('cartTotalDisplay').textContent = tsCalcCartTotal().toLocaleString()+' EGP';
   const dn = document.getElementById('cartDepositNote');
   dn.textContent = tsT('calc_result_deposit_note');
   dn.classList.toggle('hidden', !(tsCalcCartTotal() > TS_COD_LIMIT));
+}
+
+/* ➖➕ الكمية من السلة نفسها — السعر بيتحسب تاني بنفس المعادلة (function_calc.js)
+   من سعر القطعة ووزنها المحفوظين، بدل ما العميل يحذف المنتج ويدخّله من الأول */
+function changeCartQty(tempId, delta){
+  const cart=tsGetCalcCart();
+  const it=cart.find(i=>i.tempId===tempId);
+  if(!it) return;
+  const q=Math.min(999, Math.max(1, (parseInt(it.qty)||1)+delta));
+  if(q===(parseInt(it.qty)||1)) return;
+  const r=tryShoppyCalculatePrice({usd:parseFloat(it.usd)||0, category:it.category, weightGrams:parseFloat(it.weightGrams)||0, quantity:q});
+  if(!(r && r.finalPrice>0)) return;   // فئة قديمة مش في الجدول — منسيبش سعر غلط
+  it.qty=q; it.finalPrice=r.finalPrice;
+  tsSaveCalcCart(cart);
+  renderCart();
 }
 
 function removeCartItem(tempId){
@@ -949,10 +1067,15 @@ function renderCheckoutSummary(){
   const box=document.getElementById('coSummary'); if(!box) return;
   const cart=tsGetCalcCart(), total=tsCalcCartTotal(), n=cart.reduce((s,it)=>s+(parseInt(it.qty)||1),0);
   const ar=TS_LANG==='ar';
-  box.innerHTML='<span>'+(ar?'🧾 '+n+(n===1?' منتج':' منتجات'):'🧾 '+n+(n===1?' item':' items'))+'</span><span dir="ltr">'+total.toLocaleString()+' EGP</span>';
+  document.getElementById('coItems').innerHTML=cart.map((it,i)=>orderItemHtml(it,i,false)).join('');
+  const cnt = ar ? (n+(n===1?' قطعة':' قطع')+(cart.length>1?' · '+cart.length+' منتجات':'')) : (n+(n===1?' piece':' pieces')+(cart.length>1?' · '+cart.length+' products':''));
+  box.innerHTML='<span>'+tsT('calc_cart_total')+'<small>'+cnt+' · '+tsT('co_total_incl')+'</small></span><span class="v" dir="ltr">'+total.toLocaleString()+' EGP</span>';
   const dn=document.getElementById('coDepositNote');
   dn.textContent=tsT('calc_result_deposit_note');
   dn.classList.toggle('hidden', !(total > TS_COD_LIMIT));
+  // الزرار نفسه بيقول هتأكد على كام — مفيش مفاجآت
+  const btn=document.getElementById('confirmBtn');
+  if(btn && btn.dataset.tsLoading!=='1') btn.innerHTML=tsT('calc_btn_confirm_all')+' · <bdi dir="ltr">'+total.toLocaleString()+' EGP</bdi>';
 }
 document.addEventListener('ts-lang-changed', ()=>{ if(!document.getElementById('stepCheckout').classList.contains('hidden')) renderCheckoutSummary(); });
 
@@ -1058,6 +1181,7 @@ async function confirmOrder(){
     }
 
     lastOrders=orders;
+    saveCheckoutInfo({name, phone, email, address, governorate});
 
     /* 📊 Google — تحويل الخدمة الدولية (مش المارت). بيتبعت هنا بس،
        بعد ما الطلبات اتسجلت فعلًا في الشيت — مش لحظة الضغط على

@@ -1086,6 +1086,7 @@ function tsInitNav(){
     });
   }
   tsRenderAuthNav();
+  tsInjectHeaderCart();
   tsRenderCartBadge();
   document.addEventListener('ts-cart-changed', tsRenderCartBadge);
   /* the NEW badge on the Mart tab is pure CSS (::after in style.css),
@@ -1218,6 +1219,143 @@ function tsRenderCartBadge(){
     el.textContent = count;
     el.classList.toggle('hidden', count === 0);
   });
+}
+
+/* 🛒 (2 ديسمبر) السلة ظاهرة دايمًا في الهيدر — كل صفحات العميل
+   ---------------------------------------------------------------
+   قبل كده أيقونة السلة كانت في الحاسبة والمارت بس، فالعميل اللي
+   ضاف منتج وراح الرئيسية أو حسابه كان بيفقد طريقه للسلة. دلوقتي أي
+   صفحة فيها هيدر وتنادي tsInitNav بتاخد زرار سلة، والعدد = سلة
+   الحاسبة + سلة المارت. الضغط بيفتح سلة مصغّرة فيها المنتجات
+   والإجمالي وزرار "إتمام الطلب" اللي بيوديه على الخطوة الصح.
+   الحاسبة والمارت عندهم زرار سلة خاص بيهم (بيفتح السلة في نفس
+   الصفحة) فمش بنضيف تاني هناك. */
+const TS_CART_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.3 11.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2l1.6-7.3H6.1"/></svg>';
+const TS_CAT_I18N = {
+  'Clothes (Regular)':'cat_clothes','Jacket or BALTO':'cat_jacket','Electronics':'cat_electronics',
+  'Shoes (Regular)':'cat_shoes_regular','Shoes (Boot)':'cat_shoes_boot','Watches':'cat_watches',
+  'Accessories':'cat_accessories','Cosmetics':'cat_cosmetics','Sunglasses':'cat_sunglasses','Food':'cat_food',
+  'CarParts':'cat_carparts','Vitamin or Supplements':'cat_vitamins','Shampoo or Conditioner':'cat_shampoo',
+  'Small Size Hand bag (women)':'cat_bag_small','Back bag (or Lap bag)':'cat_bag_back',
+  'Large Size Hand bag (women)':'cat_bag_large','Stationary':'cat_stationary'
+};
+function tsCatName(v){
+  const k = TS_CAT_I18N[v];
+  return (k && typeof tsT === 'function') ? tsT(k) : (v || '');
+}
+function tsHostOf(url){
+  try{ return new URL(url).hostname.replace(/^www\./,''); }catch(e){ return ''; }
+}
+function tsAllCartCount(){
+  return tsGetCalcCart().length + tsCartCount();
+}
+function tsHcT(key, en, ar){
+  if(typeof tsT === 'function'){ const v = tsT(key); if(v !== key) return v; }
+  return (typeof TS_LANG !== 'undefined' && TS_LANG === 'ar') ? ar : en;
+}
+
+function tsInjectHeaderCart(){
+  /* the cart icons inside calculator/mart get the same outline icon */
+  document.querySelectorAll('.cart-btn').forEach(b=>{
+    const t = b.firstChild;
+    if(t && t.nodeType === 3 && t.textContent.indexOf('🛒') > -1){ t.remove(); b.insertAdjacentHTML('afterbegin', TS_CART_SVG); }
+  });
+  const actions = document.querySelector('.site-header .nav-actions');
+  if(!actions || actions.querySelector('.cart-btn') || document.body.hasAttribute('data-no-cart')) return;
+  /* أدوات الموظفين مش محتاجة سلة عميل */
+  if(/(admin|calculatorOP|courier|control|Operation|QuickOrder|DirectOrder|CustomerReference|Dashboard945|DashboardMob2|rama-)/i.test(location.pathname)) return;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'hc-wrap';
+  wrap.innerHTML =
+    '<button class="btn btn-ghost cart-btn hc-btn" type="button" aria-haspopup="true" aria-expanded="false">' + TS_CART_SVG +
+      '<span class="cart-badge hidden" data-hc-count>0</span></button>' +
+    '<div class="hc-panel hidden" role="dialog"></div>';
+  /* right before the language pill, so the order matches calculator/mart */
+  const lang = actions.querySelector('.lang-pill');
+  actions.insertBefore(wrap, lang || actions.firstChild);
+
+  const btn = wrap.querySelector('.hc-btn'), panel = wrap.querySelector('.hc-panel');
+  btn.setAttribute('aria-label', tsHcT('hc_title','Your cart','سلتك'));
+  const setOpen = open=>{
+    if(open) tsRenderHeaderCartPanel(panel);
+    panel.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.body.classList.toggle('hc-open', open);
+  };
+  btn.addEventListener('click', e=>{ e.stopPropagation(); setOpen(panel.classList.contains('hidden')); });
+  panel.addEventListener('click', e=>{
+    if(e.target.closest('[data-hc-close]')){ setOpen(false); return; }
+    e.stopPropagation();
+  });
+  document.addEventListener('click', ()=>{ if(!panel.classList.contains('hidden')) setOpen(false); });
+  document.addEventListener('keydown', e=>{ if(e.key === 'Escape') setOpen(false); });
+  document.addEventListener('ts-lang-changed', ()=>{
+    btn.setAttribute('aria-label', tsHcT('hc_title','Your cart','سلتك'));
+    if(!panel.classList.contains('hidden')) tsRenderHeaderCartPanel(panel);
+  });
+  tsRenderHeaderCartCount();
+  document.addEventListener('ts-cart-changed', tsRenderHeaderCartCount);
+  /* another tab added something — keep the count honest */
+  window.addEventListener('storage', e=>{ if(e.key === 'ts_cart' || e.key === 'ts_calc_cart') tsRenderHeaderCartCount(); });
+}
+function tsRenderHeaderCartCount(){
+  const n = tsAllCartCount();
+  document.querySelectorAll('[data-hc-count]').forEach(el=>{
+    const was = el.textContent;
+    el.textContent = n;
+    el.classList.toggle('hidden', n === 0);
+    if(String(n) !== was && n > 0){ el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  });
+}
+function tsRenderHeaderCartPanel(panel){
+  /* 404.html بيستخدم روابط مطلقة (/calculator.html) لأنه بيتعرض على أي مسار */
+  const brand = document.querySelector('.site-header .brand');
+  const B = brand && /^\//.test(brand.getAttribute('href')||'') ? '/' : '';
+  const ar = typeof TS_LANG !== 'undefined' && TS_LANG === 'ar';
+  const money = v => '<bdi dir="ltr">' + Math.round(parseFloat(v)||0).toLocaleString('en-US') + ' EGP</bdi>';
+  const calc = tsGetCalcCart(), mart = tsGetCart();
+  const head = '<div class="hc-head"><b>' + tsHcT('hc_title','Your cart','سلتك') + '</b>' +
+    '<button type="button" class="hc-x" data-hc-close aria-label="Close">✕</button></div>';
+
+  if(!calc.length && !mart.length){
+    panel.innerHTML = head +
+      '<div class="hc-empty"><div class="hc-empty-ic">' + TS_CART_SVG + '</div>' +
+      '<div class="hc-empty-t">' + tsHcT('hc_empty_t','Your cart is empty','سلتك فارغة') + '</div>' +
+      '<p>' + tsHcT('hc_empty_d','Paste a US product link to get a price, or shop ready-to-ship items in the Mart.','ألصق رابط منتج من متجر أمريكي لتعرف سعره، أو تسوّق منتجات جاهزة من المارت.') + '</p>' +
+      '<a class="btn btn-primary btn-block" href="' + B + 'calculator.html">' + tsHcT('hc_go_calc','Get a Price','احسب السعر') + '</a>' +
+      '<a class="btn btn-ghost btn-block" href="' + B + 'mart.html">' + tsHcT('hc_go_mart','Browse the Mart','تصفّح المارت') + '</a></div>';
+    return;
+  }
+
+  const MAX = 3;
+  let html = head + '<div class="hc-body">';
+  if(calc.length){
+    const total = calc.reduce((s,i)=>s+(parseFloat(i.finalPrice)||0),0);
+    html += '<div class="hc-sec"><div class="hc-sec-t">🇺🇸 ' + tsHcT('hc_calc_t','Orders from US stores','طلبات من المتاجر الأمريكية') + '</div>';
+    calc.slice(0,MAX).forEach(i=>{
+      const specs = [i.size, i.color].filter(Boolean).map(tsEscapeHtml).join(' · ');
+      html += '<div class="hc-line"><div class="hc-line-i"><div class="hc-line-n">' + tsEscapeHtml(tsCatName(i.category)) + '</div>' +
+        '<div class="hc-line-m">' + (ar?'الكمية ':'Qty ') + tsEscapeHtml(i.qty) + (tsHostOf(i.link) ? ' · ' + tsEscapeHtml(tsHostOf(i.link)) : '') + (specs ? ' · ' + specs : '') + '</div></div>' +
+        '<div class="hc-line-p">' + money(i.finalPrice) + '</div></div>';
+    });
+    if(calc.length > MAX) html += '<div class="hc-more">+' + (calc.length-MAX) + (ar?' منتجات أخرى':' more') + '</div>';
+    html += '<div class="hc-sub"><span>' + tsHcT('hc_subtotal','Subtotal','الإجمالي') + '</span><b>' + money(total) + '</b></div>' +
+      '<a class="btn btn-primary btn-block" href="' + B + 'calculator.html#checkout">' + tsHcT('hc_checkout','Complete order','إتمام الطلب') + '</a></div>';
+  }
+  if(mart.length){
+    html += '<div class="hc-sec"><div class="hc-sec-t">🛍️ ' + tsHcT('hc_mart_t','Try Shoppy Mart','Try Shoppy Mart') + '</div>';
+    mart.slice(0,MAX).forEach(i=>{
+      const name = (i.name && (i.name[ar?'ar':'en'] || i.name.en)) || '';
+      html += '<div class="hc-line"><div class="hc-line-i"><div class="hc-line-n">' + tsEscapeHtml(name) + '</div>' +
+        '<div class="hc-line-m">' + (ar?'الكمية ':'Qty ') + tsEscapeHtml(i.qty) + '</div></div>' +
+        '<div class="hc-line-p">' + money((parseFloat(i.price)||0)*(parseInt(i.qty)||1)) + '</div></div>';
+    });
+    if(mart.length > MAX) html += '<div class="hc-more">+' + (mart.length-MAX) + (ar?' منتجات أخرى':' more') + '</div>';
+    html += '<div class="hc-sub"><span>' + tsHcT('hc_subtotal','Subtotal','الإجمالي') + '</span><b>' + money(tsCartSubtotal()) + '</b></div>' +
+      '<a class="btn ' + (calc.length ? 'btn-dark' : 'btn-primary') + ' btn-block" href="' + B + 'mart.html#cart">' + tsHcT('hc_checkout','Complete order','إتمام الطلب') + '</a></div>';
+  }
+  panel.innerHTML = html + '</div>';
 }
 
 /* swap "Login" nav link for "My Account" once a session exists.
@@ -1585,6 +1723,7 @@ function tsGetCalcCart(){
 }
 function tsSaveCalcCart(cart){
   localStorage.setItem('ts_calc_cart', JSON.stringify(cart));
+  document.dispatchEvent(new CustomEvent('ts-cart-changed', { detail: { calc: cart } }));   // عدّاد سلة الهيدر
 }
 function tsAddToCalcCart(item){
   const cart = tsGetCalcCart();
