@@ -476,9 +476,10 @@ function renderCustomer(orders){
   const totalSpent = sorted.reduce((sum,o) => {
     // بنجمع بس الطلبات اللي مش ملغية ولا Unclaimed — مفيش فيهم تحصيل فعلي
     if(o.status === "Canceled" || o.status === "Unclaimed") return sum;
-    const end = (o.EndPrice !== undefined && o.EndPrice !== null && o.EndPrice !== "")
-      ? parseFloat(o.EndPrice) : (parseFloat(o.finalPrice||0) + parseFloat(o.shipping||0) - parseFloat(o.deposit||0));
-    return sum + (isNaN(end) ? 0 : end);
+    // المحصّل = اللي اتدفع فعلًا (عمود deposit — بيتجمع فيه العربون + تحصيل المندوب).
+    // EndPrice من الباك إند = المتبقي (سعر + شحن − مدفوع)، فبيبقى 0 بعد التسليم ومينفعش يتحسب كمحصّل.
+    const paid = parseFloat(o.deposit || 0);
+    return sum + (isNaN(paid) ? 0 : paid);
   }, 0);
 
   let h = '<div class="card">';
@@ -509,9 +510,13 @@ function renderCustomer(orders){
 
     // المنتج (لينك) + الكمية + سعر القطعة + الإجمالي — تفاصيل كاملة لكل صف
     const qty = parseFloat(o.quantity) || 1;
-    const total = (o.EndPrice !== undefined && o.EndPrice !== null && o.EndPrice !== "")
-      ? parseFloat(o.EndPrice) : parseFloat(o.finalPrice || 0);
-    const unitPrice = qty > 0 ? (total / qty) : total;
+    // الإجمالي = سعر الطلب + الشحن (مش EndPrice — ده المتبقي وبيبقى 0 بعد الدفع)
+    const priceNum = parseFloat(o.finalPrice || 0) || 0;
+    const shipNum = parseFloat(o.shipping || 0) || 0;
+    const total = priceNum + shipNum;
+    const unitPrice = qty > 0 ? (priceNum / qty) : priceNum;
+    const remaining = (o.EndPrice !== undefined && o.EndPrice !== null && o.EndPrice !== "")
+      ? (parseFloat(o.EndPrice) || 0) : (total - (parseFloat(o.deposit || 0) || 0));
 
     h += '<div class="order-detail-grid">';
     h += '<div class="dl"><span class="dt">المنتج</span><span class="dd">' +
@@ -520,6 +525,7 @@ function renderCustomer(orders){
     h += '<div class="dl"><span class="dt">الكمية</span><span class="dd">' + qty + ' قطعة</span></div>';
     h += '<div class="dl"><span class="dt">سعر القطعة</span><span class="dd">' + fmt(unitPrice) + ' جنيه</span></div>';
     h += '<div class="dl"><span class="dt">الإجمالي</span><span class="dd total">' + fmt(total) + ' جنيه</span></div>';
+    if(remaining > 0 && o.status !== "Canceled") h += '<div class="dl"><span class="dt">المتبقي</span><span class="dd">' + fmt(remaining) + ' جنيه</span></div>';
     h += '</div>';
     h += '<div class="order-history" id="' + rowId + '">';
     if(o.history && o.history.length){
