@@ -1886,7 +1886,8 @@ function routeLive(bk, s){
   const held = rows.length - ready;
   if(!ROWS_LOADED) return { c, ready, done: false, hold: !!s.hold };
   if(ready) return { c, ready, done: false, hold: false };
-  if(held || s.hold) return { c, ready: 0, done: false, hold: true };
+  // 🐛→✅ (2 ديسمبر — حسام الجندي) "مؤجل" المحفوظ على الموبايل كان بيغلب حالة الشيت: اتأجل مرة واتسلّم بعدين → فضل مؤجل. الشيت هو الحكم
+  if(held) return { c, ready: 0, done: false, hold: true };
   return { c, ready: 0, done: true, hold: false };
 }
 
