@@ -246,6 +246,8 @@ button,input,select{font:inherit;color:inherit}
 .rep-r:last-child{border-bottom:0}
 .rep-top{display:flex;justify-content:space-between;gap:8px}.rep-top b{white-space:nowrap}
 .rep-top small{display:block;color:var(--ink-3);font-size:11.5px;font-weight:700}
+.rep-its{line-height:1.7}.rep-it{display:inline-block;color:#1D4ED8;text-decoration:none;white-space:nowrap;direction:ltr}
+a.rep-it:hover{text-decoration:underline}.rep-ip{font-weight:500;font-size:11px;color:var(--ink-3)}.rep-sep{color:var(--ink-3);font-weight:400}
 .rep-m{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
 .rep-m i{font-style:normal;font-size:11.5px;font-weight:800;border-radius:8px;padding:2px 7px;background:#F1F3F8;color:var(--ink-2)}
 .rep-m i.of{background:#EAF0FF;color:#1D4ED8}.rep-m i.ca{background:var(--ok-wash);color:var(--ok)}
@@ -1528,13 +1530,14 @@ function repGroups(){
   }).sort((a, b) => (b.v || 0) - (a.v || 0));
 }
 function repMerge(rs){
-  if(rs.length === 1) return Object.assign({ orders: [rs[0].order] }, rs[0]);
+  const items = rs.map(x => ({ order: x.order, link: x.link || "", price: x.price, qty: x.qty || 1 }));
+  if(rs.length === 1) return Object.assign({ orders: [rs[0].order], items }, rs[0]);
   const sum = f => rs.reduce((t, x) => t + (f(x) || 0), 0);
   const sts = [...new Set(rs.map(x => x.status))], cs = [...new Set(rs.map(x => x.courier || ""))];
   const del = rs.filter(x => x.status === "Delivered");
   const last = del.map(x => x.deliveredAt || "").sort().pop() || "";
   return {
-    customerName: rs[0].customerName, orders: rs.map(x => x.order),
+    customerName: rs[0].customerName, orders: rs.map(x => x.order), items,
     status: sts.length === 1 ? sts[0] : "", stMix: sts.length > 1 ? del.length : -1, n: rs.length,
     courier: cs.length === 1 ? cs[0] : cs.filter(Boolean).join(" + "),
     deliveredAt: last, deliveredBy: (del.find(x => x.deliveredAt === last) || {}).deliveredBy || "",
@@ -1548,11 +1551,16 @@ function repCourierLbl(c){ return String(c).split(" + ").map(v => isExternal(v) 
 function repRow(x){
   const st = x.stMix >= 0 ? (x.stMix ? ["go", "✅ اتسلّم " + x.stMix + " من " + x.n] : ["wait", "⏳ " + x.n + " طلبات"]) : (REP_ST[x.status] || ["wait", x.status || "—"]);
   const os = x.orders || [x.order];
-  const sub = [os.join(" + ") + (os.length > 1 ? ' (' + os.length + ' طلبات)' : ''), x.courier ? repCourierLbl(x.courier) : '⚪ مش متوزّع',
+  // (2 ديسمبر — هيثم) كل رقم طلب = لينك المنتج + سعره (شامل الكمية) بخط صغير، في نفس الصف
+  const its = (x.items || os.map(o => ({ order: o }))).map(it => {
+    const t = tsEscapeHtml(it.order) + (it.price ? '<span class="rep-ip"> — ' + money(it.price) + (it.qty > 1 ? ' ×' + it.qty : '') + '</span>' : '');
+    return /^https?:\/\//i.test(it.link || "") ? '<a class="rep-it" href="' + tsEscapeHtml(it.link) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' + t + '</a>' : '<span class="rep-it">' + t + '</span>';
+  }).join('<span class="rep-sep"> + </span>') + (os.length > 1 ? ' <span class="rep-ip">(' + os.length + ' طلبات)</span>' : '');
+  const sub = [x.courier ? repCourierLbl(x.courier) : '⚪ مش متوزّع',
     x.status === "Delivered" && x.deliveredAt ? 'اتسلّم ' + x.deliveredAt.slice(5) + (x.deliveredBy && x.deliveredBy !== x.courier ? ' (' + courierLabel(x.deliveredBy) + ')' : '') : ''].filter(Boolean).join(' · ');
   const offLog = (x.officeLog || []).map(l => l.time.slice(5) + ' ' + (l.who || '') + ': ' + money(l.from) + ' ← ' + money(l.to)).join(' | ');
   return '<div class="rep-r"><div class="rep-top"><span>' + tsEscapeHtml(x.customerName || "—") + '<span class="rep-st ' + st[0] + '">' + tsEscapeHtml(st[1]) + '</span>' +
-      '<small>' + tsEscapeHtml(sub) + '</small></span><b class="mono">' + money(x.total) + '</b></div>' +
+      '<small class="rep-its">' + its + '</small><small>' + tsEscapeHtml(sub) + '</small></span><b class="mono">' + money(x.total) + '</b></div>' +
     '<div class="rep-m">' +
       (x.office ? '<i class="of"' + (offLog ? ' title="' + tsEscapeHtml(offLog) + '"' : '') + '>🏢 من طرفنا ' + money(x.office) + '</i>' : '') +
       (x._cash ? '<i class="ca">💵 كاش ' + money(x._cash) + (x._unk ? ' ❔' : '') + '</i>' : '') +
