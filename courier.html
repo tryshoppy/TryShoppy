@@ -1483,7 +1483,7 @@ async function repLoad(){
   if(d && Array.isArray(d.report)){ REP = d.report; REP.forEach(awbAutoAramex); REP_OLD = false; return true; }
   REP_OLD = true; return false;
 }
-const REP_ST = { "Delivered": ["ok", "✅ اتسلّم"], "Shipped To You": ["go", "🚚 في الطريق"], "Arrived Cairo HUB": ["wait", "📦 في المكتب"], "On Hold": ["hold", "⏸️ مؤجل"] };
+const REP_ST = { "Delivered": ["ok", "✅ اتسلّم"], "Shipped To You": ["go", "🚚 في الطريق"], "Arrived Cairo HUB": ["wait", "📦 في المكتب"], "On Hold": ["hold", "⏸️ مؤجل"], "Returned": ["hold", "↩️ مرتجع"], "Canceled": ["hold", "✖️ ملغي"] };
 /* 🔎 فلتر التقرير: مين معاه الطلب (CASH_WHO) + الحالة (REP_STF) */
 let REP_STF = "";
 function repKind(x){ const c = String(x.courier || "").trim().toLowerCase(); return !c ? "none" : c === ARAMEX ? "aramex" : c === PICKUP ? "pickup" : c.indexOf(OTHER) === 0 ? "other" : "staff"; }
@@ -1525,20 +1525,24 @@ function repGroups(){
     const byC = {};
     gp.rows.forEach(x => { const k = String(x.customerName || x.order).trim().replace(/\s+/g, " ").toLowerCase(); (byC[k] = byC[k] || []).push(x); });
     gp.cust = Object.values(byC).map(repMerge);
-    gp.cust.sort((a, b) => (a.status === "Delivered") - (b.status === "Delivered") || String(a.deliveredAt).localeCompare(String(b.deliveredAt)));
-    gp.cDone = gp.cust.filter(x => x.status === "Delivered").length;
+    gp.cust.sort((a, b) => a.done - b.done || String(a.deliveredAt).localeCompare(String(b.deliveredAt)));
+    gp.cDone = gp.cust.filter(x => x.done).length;
     return gp;
   }).sort((a, b) => (b.v || 0) - (a.v || 0));
 }
 function repMerge(rs){
   const items = rs.map(x => ({ order: x.order, link: x.link || "", price: x.price, qty: x.qty || 1 }));
-  if(rs.length === 1) return Object.assign({ orders: [rs[0].order], items }, rs[0]);
+  // العميل "اتسلّم" لو مفيش ولا طلب مفتوح (مرتجع/ملغي مع المسلَّم مايمنعش) وفيه طلب واحد على الأقل اتسلّم
+  const CL = ["Delivered", "Returned", "Canceled", "Cancelled", "Unclaimed", "Lost"];
+  const done = rs.some(x => x.status === "Delivered") && rs.every(x => CL.indexOf(x.status) !== -1);
+  if(rs.length === 1) return Object.assign({ orders: [rs[0].order], items, done }, rs[0]);
   const sum = f => rs.reduce((t, x) => t + (f(x) || 0), 0);
   const sts = [...new Set(rs.map(x => x.status))], cs = [...new Set(rs.map(x => x.courier || ""))];
   const del = rs.filter(x => x.status === "Delivered");
   const last = del.map(x => x.deliveredAt || "").sort().pop() || "";
   return {
-    customerName: rs[0].customerName, orders: rs.map(x => x.order), items,
+    customerName: rs[0].customerName, orders: rs.map(x => x.order), items, done,
+    stNote: rs.filter(x => x.status !== "Delivered").map(x => (REP_ST[x.status] || [0, x.status])[1]).join(" + "),
     status: sts.length === 1 ? sts[0] : "", stMix: sts.length > 1 ? del.length : -1, n: rs.length,
     courier: cs.length === 1 ? cs[0] : cs.filter(Boolean).join(" + "),
     deliveredAt: last, deliveredBy: (del.find(x => x.deliveredAt === last) || {}).deliveredBy || "",
@@ -1550,7 +1554,7 @@ function repMerge(rs){
 }
 function repCourierLbl(c){ return String(c).split(" + ").map(v => isExternal(v) ? courierLabel(v) : '👤 ' + courierLabel(v)).join(" + "); }
 function repRow(x){
-  const st = x.stMix >= 0 ? (x.stMix ? ["go", "✅ اتسلّم " + x.stMix + " من " + x.n] : ["wait", "⏳ " + x.n + " طلبات"]) : (REP_ST[x.status] || ["wait", x.status || "—"]);
+  const st = x.stMix >= 0 ? (x.stMix ? [x.done ? "ok" : "go", "✅ اتسلّم " + x.stMix + " من " + x.n + (x.stNote ? " · " + x.stNote : "")] : ["wait", "⏳ " + x.n + " طلبات"]) : (REP_ST[x.status] || ["wait", x.status || "—"]);
   const os = x.orders || [x.order];
   // (2 ديسمبر — هيثم) كل رقم طلب = لينك المنتج + سعره (شامل الكمية) بخط صغير، في نفس الصف
   const its = (x.items || os.map(o => ({ order: o }))).map(it => {
@@ -1558,7 +1562,7 @@ function repRow(x){
     return /^https?:\/\//i.test(it.link || "") ? '<a class="rep-it" href="' + tsEscapeHtml(it.link) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' + t + '</a>' : '<span class="rep-it">' + t + '</span>';
   }).join('<span class="rep-sep"> + </span>') + (os.length > 1 ? ' <span class="rep-ip">(' + os.length + ' طلبات)</span>' : '');
   const sub = [x.courier ? repCourierLbl(x.courier) : '⚪ مش متوزّع',
-    x.status === "Delivered" && x.deliveredAt ? 'اتسلّم ' + x.deliveredAt.slice(5) + (x.deliveredBy && x.deliveredBy !== x.courier ? ' (' + courierLabel(x.deliveredBy) + ')' : '') : ''].filter(Boolean).join(' · ');
+    (x.done || x.status === "Delivered") && x.deliveredAt ? 'اتسلّم ' + x.deliveredAt.slice(5) + (x.deliveredBy && x.deliveredBy !== x.courier ? ' (' + courierLabel(x.deliveredBy) + ')' : '') : ''].filter(Boolean).join(' · ');
   const offLog = (x.officeLog || []).map(l => l.time.slice(5) + ' ' + (l.who || '') + ': ' + money(l.from) + ' ← ' + money(l.to)).join(' | ');
   return '<div class="rep-r"><div class="rep-top"><span>' + tsEscapeHtml(x.customerName || "—") + '<span class="rep-st ' + st[0] + '">' + tsEscapeHtml(st[1]) + '</span>' +
       '<small class="rep-its">' + its + '</small><small>' + tsEscapeHtml(sub) + '</small></span><b class="mono">' + money(x.total) + '</b></div>' +
