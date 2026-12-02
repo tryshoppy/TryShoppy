@@ -1300,7 +1300,8 @@ function awbHtml(awb, st){
 /* (1 ديسمبر — هيثم) طلب عليه بوليصة أرامكس ومش متوزّع → يتعرض متوزّع على أرامكس
    (سكريبت AramexSync بيكتب "aramex" في عمود courier كمان) */
 function awbAutoAramex(o){
-  if(o && !String(o.courier || "").trim() && /\d{8,14}/.test(String(o.awb || ""))) o.courier = ARAMEX;
+  if(o && !String(o.courier || "").trim() && /\d{8,14}/.test(String(o.awb || "")) &&
+     ["Arrived Cairo HUB", "Shipped To You", "On Hold", "Delivered"].indexOf(String(o.status || "").trim()) !== -1) o.courier = ARAMEX;
 }
 function awbStAr(st){   // أشهر حالات أرامكس بالعربي + التاريخ زي ما هو
   return String(st).replace(/^Shipment Record Created(\s*-\s*FULL)?/i, "🧾 اتعملت البوليصة").replace(/^Delivered/i, "✅ اتسلّمت")
