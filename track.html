@@ -134,6 +134,48 @@ html[lang="ar"] .stage-title{letter-spacing:0}
 .sibling-link{display:block;font-size:12.5px;color:var(--blue-link);margin-top:5px;word-break:break-all;font-weight:600}
 .sibling-meta{font-size:12.5px;color:var(--ink-2);margin-top:7px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
 
+/* ═══ 📦 التتبع بالشحنة: هيدر = موعد وصول الشحنة، وتحته طلبات العميل فيها ═══ */
+.shp{border:1px solid var(--line);border-radius:var(--r3);overflow:hidden;background:var(--white)}
+.shp+.shp{margin-top:12px}
+.shp-head{background:linear-gradient(150deg,var(--blue-900) 0%,var(--blue-700) 100%);color:#fff;padding:18px 18px 16px;position:relative}
+.shp-eyebrow{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:var(--yellow);text-transform:uppercase}
+html[lang="ar"] .shp-eyebrow{letter-spacing:0}
+.shp-date{font-size:21px;font-weight:900;margin-top:4px;line-height:1.3}
+.shp-date small{display:block;font-size:12.5px;font-weight:600;color:#B9C0DA;margin-top:2px}
+.shp-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.shp-chips>span{font-size:12.5px;font-weight:800;border-radius:999px;padding:6px 12px;background:rgba(255,255,255,.12);color:#fff}
+.shp-chips .due{background:var(--yellow);color:var(--blue-900)}
+.shp-chips .ok{background:rgba(14,159,110,.9)}
+.shp-chips b{font-family:var(--fm)}
+.shp-list{padding:10px}
+/* الهيدر الصغير لشحنات الطلبات التانية */
+.shp.mini .shp-head{background:var(--blue-50);color:var(--ink);padding:12px 16px;border-bottom:1px solid var(--blue-100)}
+.shp.mini .shp-eyebrow{color:var(--blue-700)}
+.shp.mini .shp-date{font-size:16px}
+.shp.mini .shp-date small{color:var(--ink-3)}
+.shp.mini .shp-chips>span{background:var(--white);color:var(--ink-2);border:1px solid var(--line)}
+.shp.mini .shp-chips .due{background:var(--yellow-50);color:var(--blue-900);border-color:var(--yellow-100)}
+/* صف الطلب — بيتفتح يعرض كل التفاصيل والمراحل */
+.ord{border:1px solid var(--line);border-radius:var(--r2);background:var(--white);transition:border-color .2s,box-shadow .2s}
+.ord+.ord{margin-top:8px}
+.ord[open]{border-color:var(--blue-100);box-shadow:var(--sh-2,0 4px 14px rgba(16,27,51,.07))}
+.ord.is-target{border-color:var(--yellow);box-shadow:0 0 0 3px var(--yellow-50)}
+.ord>summary{list-style:none;cursor:pointer;padding:13px 14px;display:flex;align-items:center;gap:10px}
+.ord>summary::-webkit-details-marker{display:none}
+.ord-main{flex:1;min-width:0}
+.ord-no{font-family:var(--fm);font-weight:800;font-size:14px;letter-spacing:.04em;direction:ltr;display:inline-block;color:var(--ink)}
+.ord-tag{display:inline-block;font-size:10.5px;font-weight:800;color:var(--blue-900);background:var(--yellow);border-radius:999px;padding:1px 8px;margin-inline-start:6px;vertical-align:2px}
+.ord-sub{font-size:12.5px;color:var(--ink-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ord-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.ord-side .badge{white-space:nowrap}
+.ord-due{font-size:11.5px;font-weight:800;color:var(--blue-900)}
+.ord-chev{width:26px;height:26px;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--ink-2);flex-shrink:0;transition:transform .2s}
+.ord[open] .ord-chev{transform:rotate(180deg)}
+.ord-body{padding:0 14px 16px;animation:fadeUp .25s ease-out}
+.ord-body .order-head{margin-bottom:16px}
+.others-title{font-weight:800;font-size:14.5px;margin:22px 0 12px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.others-title span{font-size:12px;font-weight:800;color:var(--ink-3);background:var(--surface-2);border-radius:999px;padding:2px 9px}
+@media(max-width:560px){.result-area .card-wrap{padding:16px 12px}.shp-list{padding:8px}.ord>summary{padding:12px}.ord-body{padding:0 10px 14px}}
 .help-line{margin-top:22px;padding-top:18px;border-top:1px solid var(--line);text-align:center;font-size:13.5px;color:var(--ink-2)}
 .help-line a{color:var(--blue-link);font-weight:700}
 .err-box{background:var(--err-bg);border:1px solid rgba(217,58,58,.18);color:var(--err);border-radius:var(--r2);
@@ -291,7 +333,7 @@ function track(){
   tsSetBtnLoading(btn, tsT('trk_searching'));res.style.display='none';
   /* 🔐 بنبعت رقم الطلب بس للسيرفر، وهو اللي يرجّع الطلب ده + إخوته —
      مش كل قاعدة بيانات الطلبات زي الأول (شوف Orders_Code.gs doGet) */
-  tsFetchOrderByNumber(raw).then(d=>{lastData=d;lastMode='order';lastVal=raw;renderByOrder(d);}).catch(()=>{res.innerHTML='<div class="err-box">'+bi('trk_connError')+'</div>';res.style.display='block';}).finally(()=>{tsClearBtnLoading(btn);});
+  tsFetchOrderByNumber(raw).then(d=>{lastData=d;lastMode='order';OPEN_ORDERS.clear();renderByOrder(d);lastVal=raw;}).catch(()=>{res.innerHTML='<div class="err-box">'+bi('trk_connError')+'</div>';res.style.display='block';}).finally(()=>{tsClearBtnLoading(btn);});
 }
 /* ═══════════ عرض الطلب ═══════════
    • راس الكارت: الرقم والحالة، تاريخ الطلب، المواصفات، الكمية × السعر،
@@ -315,70 +357,112 @@ function productBtn(link,cls){
 function stageDates(history){
   const m={};(history||[]).forEach(e=>{if(e&&e.status&&!m[e.status])m[e.status]=e.time;});return m;
 }
-function renderByOrder(d){
-  const res=document.getElementById('result');
-  if(!d||!d.success||!d.order){res.innerHTML='<div class="err-box">'+bi('trk_invalidOrder')+'</div>';res.style.display='block';scrollToResult();return;}
-  const found=d.order, sibs=d.siblings||[];
-  const st=sbadge(found.status);
-  const closed=tsIsClosedStatus(found.status);
-  const qty=parseFloat(found.quantity)||1;
-  const line=(parseFloat(found.finalPrice)||0)+(parseFloat(found.shipping)||0);
-  const paid=parseFloat(found.deposit)||0;
-  const due=found.due!==undefined?(parseFloat(found.due)||0):Math.max(0,line-paid);
-  const specs=String(found.dimensions||'').trim();
-  const date=niceDate(found.date);
+/* ═══════════ 📦 العرض بالشحنة ═══════════
+   • الطلب اللي العميل بيدوّر عليه + كل طلباته اللي في نفس الشحنة (نفس موعد
+     الوصول) تحت هيدر واحد = موعد وصول الشحنة، ومعاه عدد الطلبات والمطلوب.
+   • كل طلب صف بيتفتح (رقمه + حالته) — جواه التفاصيل ومراحل الطلب كاملة.
+     الطلب اللي اتدوّر عليه مفتوح ومتعلّم.
+   • طلباته الجارية التانية تحت، متجمعة برضه بهيدر لكل شحنة (الأقرب الأول).
+   • من V24.9 السيرفر بيبعت طلبات نفس الشحنة حتى لو اتسلمت؛ مع V24.8 بتظهر المفتوحة بس. */
+const OPEN_ORDERS=new Set();
+function arrKey(v){return typeof tsNormArrival==='function'?tsNormArrival(v):String(v||'').toUpperCase().replace(/\s+/g,'');}
+function arrSort(v){const p=tsParseArrival(v);return p&&p.y?p.y*10000+(p.m+1)*100+p.d:99999999;}
+function lineTotal(o){return (parseFloat(o.finalPrice)||0)+(parseFloat(o.shipping)||0);}
+function dueOf(o){if(tsIsClosedStatus(o.status))return 0;return o.due!==undefined&&o.due!==''?(parseFloat(o.due)||0):Math.max(0,lineTotal(o)-(parseFloat(o.deposit)||0));}
+function waLink(order){return 'https://wa.me/'+SUPPORT_PHONE+'?text='+encodeURIComponent(TL('أهلًا Try Shoppy 👋 عندي استفسار عن الطلب ','Hi Try Shoppy 👋 I have a question about order ')+order);}
+function countWord(n){return TS_LANG==='ar'?(n===1?'طلب واحد':n===2?'طلبين':n+(n<=10?' طلبات':' طلب')):(n+(n===1?' order':' orders'));}
 
-  let h='<div class="card-wrap">';
-  h+='<div class="order-head">'+
-    '<div class="oh-top"><div class="order-id">🔖 <span>'+tsT('trk_orderLabel')+'</span> <span class="onum">'+tsEscapeHtml(found.order)+'</span></div>'+
-      '<span class="badge '+st.cls+'">'+tsEscapeHtml(st.label)+'</span></div>'+
-    (date?'<div class="oh-date">'+TL('تاريخ الطلب: ','Ordered: ')+tsEscapeHtml(date)+'</div>':'')+
+/** تفاصيل الطلب (بتظهر لما الصف يتفتح) */
+function orderBody(o){
+  const closed=tsIsClosedStatus(o.status);
+  const qty=parseFloat(o.quantity)||1, line=lineTotal(o), paid=parseFloat(o.deposit)||0, due=dueOf(o);
+  const specs=String(o.dimensions||'').trim(), date=niceDate(o.date);
+  let h='<div class="ord-body"><div class="order-head">'+
+    (date?'<div class="oh-date" style="margin-top:0">'+TL('تاريخ الطلب: ','Ordered: ')+tsEscapeHtml(date)+'</div>':'')+
     (specs&&specs!=='-'?'<div class="oh-specs">📝 '+tsEscapeHtml(specs)+'</div>':'')+
-    (found.arrivaldate&&!closed?'<div class="arrival-line">📅 '+tsT('trk_arrivalLabel')+': <b>'+tsEscapeHtml(tsFormatArrival(found.arrivaldate))+'</b></div>':'')+
     '<div class="order-meta"><span>📦 '+tsT('trk_qtyLabel')+': '+qty+(qty>1?' × '+money(line/qty):'')+'</span><span class="price-tag">'+money(line)+'</span></div>';
-  // المدفوع والمطلوب — للطلب المفتوح بس
   if(!closed&&(paid>0||due>0)){
     h+='<div class="oh-pay">'+(due>0
       ?(paid>0?'<span class="paid">'+TL('مدفوع','Paid')+' <b>'+money(paid)+'</b></span>':'')+
        '<span class="due">'+TL('المطلوب عند الاستلام','Due on delivery')+' <b>'+money(due)+'</b></span>'
       :'<span class="paid">✅ '+TL('مدفوع بالكامل','Fully paid')+'</span>')+'</div>';
   }
-  h+=productBtn(found.link)+'</div>';
-
-  const ban=STATUS_BANNERS[found.status];
+  h+=productBtn(o.link)+'</div>';
+  const ban=STATUS_BANNERS[o.status], st=sbadge(o.status);
   if(ban){
-    h+='<div class="status-banner '+ban.cls+'"><span class="sb-ico">'+ban.icon+'</span>'+
+    h+='<div class="status-banner '+ban.cls+'" style="margin-bottom:0"><span class="sb-ico">'+ban.icon+'</span>'+
        '<span class="badge '+st.cls+'">'+tsEscapeHtml(st.label)+'</span>'+
        '<div class="sb-msg">'+tsT(ban.key)+'</div><small>'+tsOther(ban.key)+'</small>'+
-       // 📝 ملاحظة الفريق (السبب أو المطلوب من العميل) — لحالات TS_NOTE_STATUSES
-       (TS_NOTE_STATUSES.indexOf(found.status)!==-1&&found.statusNote
-         ?'<div class="sb-note"><span>'+TL('📝 ملاحظة من فريقنا','📝 Note from our team')+'</span>'+tsEscapeHtml(found.statusNote)+'</div>':'')+
-       (ban.wa?'<a class="sb-wa" href="https://wa.me/'+SUPPORT_PHONE+'?text='+encodeURIComponent(TL('أهلًا Try Shoppy 👋 عندي استفسار عن الطلب ','Hi Try Shoppy 👋 I have a question about order ')+found.order)+'" target="_blank" rel="noopener">'+tsT('trk_helpCta')+'</a>':'')+
+       (TS_NOTE_STATUSES.indexOf(o.status)!==-1&&o.statusNote
+         ?'<div class="sb-note"><span>'+TL('📝 ملاحظة من فريقنا','📝 Note from our team')+'</span>'+tsEscapeHtml(o.statusNote)+'</div>':'')+
+       (ban.wa?'<a class="sb-wa" href="'+waLink(o.order)+'" target="_blank" rel="noopener">'+tsT('trk_helpCta')+'</a>':'')+
        '</div>';
   }
-  else h+='<div class="stage-title">'+tsT('trk_stage_title')+'</div>'+buildStepper(found.status,stageDates(found.history));
+  else h+='<div class="stage-title">'+tsT('trk_stage_title')+'</div>'+buildStepper(o.status,stageDates(o.history));
+  return h+'</div>';
+}
+/** صف طلب واحد (مقفول = الرقم والحالة، مفتوح = التفاصيل) */
+function orderRow(o,isTarget){
+  const st=sbadge(o.status), due=dueOf(o);
+  const specs=String(o.dimensions||'').trim();
+  const qty=parseFloat(o.quantity)||1;
+  const sub=(specs&&specs!=='-'?specs:storeName(o.link))||'';
+  const open=OPEN_ORDERS.has(String(o.order));
+  return '<details class="ord'+(isTarget?' is-target':'')+'" data-order="'+tsEscapeHtml(o.order)+'"'+(open?' open':'')+'>'+
+    '<summary><div class="ord-main"><span class="ord-no">'+tsEscapeHtml(o.order)+'</span>'+
+      (isTarget?'<span class="ord-tag">'+TL('🔎 اللي بتتبعه','🔎 Tracking')+'</span>':'')+
+      '<div class="ord-sub" dir="auto">'+(qty>1?qty+' × ':'')+tsEscapeHtml(sub)+'</div></div>'+
+    '<div class="ord-side"><span class="badge '+st.cls+'">'+tsEscapeHtml(st.label)+'</span>'+
+      (due>0?'<span class="ord-due">'+TL('المطلوب ','Due ')+money(due)+'</span>':'')+'</div>'+
+    '<span class="ord-chev" aria-hidden="true">▾</span></summary>'+
+    orderBody(o)+'</details>';
+}
+/** شحنة كاملة: هيدر موعد الوصول + صفوف الطلبات */
+function shipmentBlock(arr,list,opts){
+  opts=opts||{};
+  const n=list.length;
+  const due=list.reduce((a,o)=>a+dueOf(o),0);
+  const allClosed=list.every(o=>tsIsClosedStatus(o.status));
+  const delivered=list.filter(o=>o.status==='Delivered').length;
+  const dateTxt=arr?tsFormatArrival(arr):'';
+  let h='<div class="shp'+(opts.mini?' mini':'')+'"><div class="shp-head">'+
+    '<div class="shp-eyebrow">'+(opts.mini?TL('📅 شحنة','📅 Shipment'):TL('📦 الشحنة اللي فيها طلبك','📦 Your order’s shipment'))+'</div>'+
+    '<div class="shp-date">'+(dateTxt
+      ?tsEscapeHtml(dateTxt)+'<small>'+(allClosed?TL('موعد وصول الشحنة','Shipment arrival'):tsT('trk_arrivalLabel'))+'</small>'
+      :TL('موعد الوصول لسه بيتحدد','Arrival date not set yet')+'<small>'+TL('هيظهر هنا أول ما الطلب يتشحن','It shows here once the order ships')+'</small>')+'</div>'+
+    '<div class="shp-chips"><span>🧾 '+countWord(n)+'</span>'+
+      (delivered&&delivered<n?'<span>🎉 '+TL('اتسلم ','Delivered ')+delivered+'/'+n+'</span>':'')+
+      (due>0?'<span class="due">'+TL('المطلوب عند الاستلام ','Due on delivery ')+'<b>'+money(due)+'</b></span>'
+        :(allClosed?'':'<span class="ok">✅ '+TL('مدفوع بالكامل','Fully paid')+'</span>'))+'</div>'+
+    '</div><div class="shp-list">';
+  list.forEach(o=>{h+=orderRow(o,opts.target&&String(o.order)===String(opts.target));});
+  return h+'</div></div>';
+}
+function renderByOrder(d){
+  const res=document.getElementById('result');
+  if(!d||!d.success||!d.order){res.innerHTML='<div class="err-box">'+bi('trk_invalidOrder')+'</div>';res.style.display='block';scrollToResult();return;}
+  const found=d.order, sibs=d.siblings||[];
+  const fKey=arrKey(found.arrivaldate);
+  // شحنة الطلب: نفس موعد الوصول (لو الطلب لسه مالوش موعد، بيظهر لوحده)
+  const same=fKey?sibs.filter(s=>arrKey(s.arrivaldate)===fKey):[];
+  const sameSet=new Set(same.map(s=>String(s.order)));
+  // الطلبات التانية: المفتوحة بس، متجمعة بموعد الوصول
+  const others=sibs.filter(s=>!sameSet.has(String(s.order))&&!tsIsClosedStatus(s.status));
+  const groups={};others.forEach(s=>{const k=arrKey(s.arrivaldate)||'';(groups[k]=groups[k]||{arr:s.arrivaldate,list:[]}).list.push(s);});
+  const gKeys=Object.keys(groups).sort((a,b)=>(a===''?1:0)-(b===''?1:0)||arrSort(groups[a].arr)-arrSort(groups[b].arr));
 
-  if(sibs.length){
-    h+='<div class="siblings-title">📦 '+tsT('trk_siblingsTitle')+' ('+sibs.length+')</div>';
-    sibs.forEach(s=>{
-      const b=sbadge(s.status);
-      const sDue=s.due!==undefined?(parseFloat(s.due)||0):0;
-      h+='<button type="button" class="sibling-card sib-btn" data-order="'+tsEscapeHtml(s.order)+'">'+
-        '<div class="sibling-top"><span class="sibling-order">'+tsEscapeHtml(s.order)+'</span><span class="badge '+b.cls+'">'+tsEscapeHtml(b.label)+'</span></div>'+
-        (String(s.dimensions||'').trim()&&s.dimensions!=='-'?'<div class="sibling-arrival">📝 '+tsEscapeHtml(s.dimensions)+'</div>':'')+
-        (s.arrivaldate?'<div class="sibling-arrival">📅 '+tsEscapeHtml(tsFormatArrival(s.arrivaldate))+'</div>':'')+
-        '<div class="sibling-meta"><span>📦 '+tsEscapeHtml(s.quantity||1)+' '+tsT('trk_pieceWord')+' — '+money(s.finalPrice)+'</span>'+
-          (sDue>0?'<span class="sib-due">'+TL('المطلوب ','Due ')+money(sDue)+'</span>':'')+'</div>'+
-        '<div class="sib-go">'+TL('تفاصيل الطلب ←','Order details →')+'</div>'+
-      '</button>';
-    });
+  if(!OPEN_ORDERS.size)OPEN_ORDERS.add(String(found.order));
+  let h='<div class="card-wrap">';
+  h+=shipmentBlock(fKey?found.arrivaldate:'',[found].concat(same),{target:found.order});
+  if(others.length){
+    h+='<div class="others-title">⏳ '+tsT('trk_siblingsTitle')+' <span>'+others.length+'</span></div>';
+    gKeys.forEach(k=>{h+=shipmentBlock(groups[k].arr,groups[k].list,{mini:true});});
   }
-  h+='<div class="help-line">'+tsT('trk_helpQuestion')+' <a href="https://wa.me/'+SUPPORT_PHONE+'?text='+encodeURIComponent(TL('أهلًا Try Shoppy 👋 عندي استفسار عن الطلب ','Hi Try Shoppy 👋 I have a question about order ')+found.order)+'" target="_blank" rel="noopener">'+tsT('trk_helpCta')+'</a></div>';
+  h+='<div class="help-line">'+tsT('trk_helpQuestion')+' <a href="'+waLink(found.order)+'" target="_blank" rel="noopener">'+tsT('trk_helpCta')+'</a></div>';
   h+='</div>';
   res.innerHTML=h;res.style.display='block';
-  // دوسة على طلب تاني = تتبّعه هو في نفس الصفحة
-  res.querySelectorAll('.sib-btn').forEach(b=>b.addEventListener('click',()=>{
-    const input=document.getElementById('orderNo');input.value=b.getAttribute('data-order');track();
+  res.querySelectorAll('details.ord').forEach(el=>el.addEventListener('toggle',()=>{
+    const k=el.getAttribute('data-order');if(el.open)OPEN_ORDERS.add(k);else OPEN_ORDERS.delete(k);
   }));
   scrollToResult();
 }
