@@ -485,6 +485,7 @@ async function loadData(useCache){
     setRows(d);
     try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), d })); }catch(e){}
     setSync("ok", "جاهز");
+    if(!isAdminUser()) myRepLoad();   // 🪞 حالة شحنات المندوب من السيرفر (المسلَّم/اللي اتشال منه)
   }catch(e){
     if(e.auth){ alert("⚠️ انتهت الجلسة — يُرجى تسجيل الدخول مرة أخرى."); logout(); return; }
     setSync("err", ROWS.length ? "غير متصل" : "لا يوجد إنترنت");
@@ -515,13 +516,16 @@ function custKey(o){ return normPhone(o.phone) || ("name:" + normName(o.customer
 /* 🛰️ السيرفر الجديد (بعد نشر Orders_Code.gs بالتوزيع) بيبعت عمود courier مع
    كل طلب — ده اللي بيشغّل "طلباتك" عند المندوب و"توزيع الطلبات" عند الأدمن */
 let SERVER_ASSIGN = false;
+/* 🐛→✅ (2 ديسمبر — هيثم/عبده) "اتحمّلت ولا لأ" كانت بتتعرف من ROWS.length — فالمندوب
+   اللي سلّم كل طلباته (قايمته فاضية) كانت الأداة فاكراه لسه بتحمّل وتعرض "اتسلّم 0" */
+let ROWS_LOADED = false;
 function setRows(d){
   // 🔒 أي طلب خارج القاهرة/الجيزة/الشروق/مدينتي/العبور مابيظهرش خالص (شوف routeInZoneRow)
   // (1 ديسمبر — هيثم) الأدمن بيشوف طلبات المحافظات كمان (عشان يوزّعها على أرامكس ويشوف البوليصة)
   d = (d || []).filter(o => isAdminUser() || routeInZoneRow(o));
   d.forEach(awbAutoAramex);
   if(d.some(o => o.courier !== undefined)){ SERVER_ASSIGN = true; try{ localStorage.setItem("ts_courier_v2", "1"); }catch(e){} }
-  ROWS = d;
+  ROWS = d; ROWS_LOADED = true;
   const map = {};
   d.forEach(o => {
     const key = custKey(o);
@@ -1495,6 +1499,16 @@ function srvShipTot(bk){
    بالفلوس: الإجمالي، من طرفنا (عربون/تحويل قبل الاستلام = العربون − تحصيل المندوب)،
    المندوب 💵/📲، والباقي. من أي جهاز — من الشيت مباشرة. */
 let REP = null, REP_OLD = false;
+/* 🪞 (V24.9) المندوب: نفس التقرير بس لطلباته هو (حالة كل طلب، من غير فلوس) — للشحنات */
+var MYREP = null;
+async function myRepLoad(){
+  try{
+    const url = scriptURL + "?scope=courier&report=1&staffToken=" + encodeURIComponent(getStaffToken()) + "&_=" + Date.now();
+    const d = await (await fetch(url, { redirect: "follow" })).json();
+    MYREP = d && d.mine && Array.isArray(d.report) ? d.report : null;
+  }catch(e){ MYREP = null; }
+  renderRoute();
+}
 async function repLoad(){
   const url = scriptURL + "?scope=courier&report=1&staffToken=" + encodeURIComponent(getStaffToken()) + "&_=" + Date.now();
   const d = await (await fetch(url, { redirect: "follow" })).json();
@@ -1870,7 +1884,7 @@ function routeLive(bk, s){
   const rows = shipRows(c, bk);
   const ready = rows.filter(o => String(o.status).trim() !== HOLD).length;
   const held = rows.length - ready;
-  if(!ROWS.length) return { c, ready, done: false, hold: !!s.hold };
+  if(!ROWS_LOADED) return { c, ready, done: false, hold: !!s.hold };
   if(ready) return { c, ready, done: false, hold: false };
   if(held || s.hold) return { c, ready: 0, done: false, hold: true };
   return { c, ready: 0, done: true, hold: false };
@@ -1878,7 +1892,7 @@ function routeLive(bk, s){
 
 /** بنضيف أي عميل متوزّع وعنده حاجة جاهزة لشحنته — أوتوماتيك */
 function shipSync(){
-  if(!SHIP || !ROWS.length) return;
+  if(!SHIP || !ROWS_LOADED) return;
   let changed = false;
   const fresh = {};
   const HID = hiddenGet();
@@ -1911,6 +1925,26 @@ function shipSync(){
     if(HID[bk + "|" + key] || sh.stops.some(st => st.key === key || normName(st.name) === nm)) return;
     sh.stops.push({ key, name: String(x.customerName || "").trim(), phone: "", addr: "", gov: "" }); changed = true;
   });
+  /* 🪞 (2 ديسمبر — هيثم) المندوب يشوف شحنته زي الأدمن بالظبط: المسلَّم بيتضاف ✓ من
+     السيرفر (طلباته هو بس)، وأي عميل اتشال منه (اتوزّع على حد تاني/أرامكس) بيتشال من
+     شحنته — بدل ما يفضل محفوظ على الموبايل ويتعد غلط (17 بدل 15) */
+  if(!isAdminUser() && MYREP){
+    MYREP.forEach(x => {
+      if(ACTIVE.indexOf(x.status) !== -1) return;
+      const bk = batchKey(x.arrivaldate), sh = SHIP.ships[bk];
+      if(!sh) return;
+      const nm = normName(x.customerName), key = "name:" + nm;
+      if(HID[bk + "|" + key] || sh.stops.some(st => st.key === key || normName(st.name) === nm)) return;
+      sh.stops.push({ key, name: String(x.customerName || "").trim(), phone: "", addr: "", gov: "" }); changed = true;
+    });
+    Object.keys(SHIP.ships).forEach(bk => {
+      const sh = SHIP.ships[bk], n = sh.stops.length;
+      const mine = {}; MYREP.forEach(x => { if(batchKey(x.arrivaldate) === bk) mine[normName(x.customerName)] = 1; });
+      sh.stops = sh.stops.filter(st => mine[normName(st.name)] || shipRows(CUSTOMERS.find(c => c.key === st.key), bk).length);
+      if(sh.stops.length !== n) changed = true;
+      if(!sh.stops.length){ delete SHIP.ships[bk]; delete SHIP.open[bk]; }
+    });
+  }
   Object.keys(fresh).forEach(bk => routeSortStops(bk));
   if(changed) routeSave();
 }
