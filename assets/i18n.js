@@ -467,10 +467,10 @@ const I18N = {
   calc_btn_additem:    { en: "➕ Add Another Item", ar: "➕ أضف منتجًا آخر" },
   calc_btn_checkout:   { en: "✅ Checkout", ar: "✅ إتمام الطلب" },
   calc_btn_back_cart:  { en: "← Back to Cart", ar: "← العودة إلى السلة" },
-  calc_btn_confirm_all: { en: "Confirm All Orders", ar: "تأكيد كل الطلبات" },
+  calc_btn_confirm_all: { en: "Confirm Order", ar: "تأكيد الطلب" },
   calc_alert_added:    { en: "Added to cart ✓", ar: "تمت الإضافة للسلة ✓" },
   calc_alert_cart_empty: { en: "Your cart is empty — add at least one item first", ar: "السلة فارغة — أضف منتجًا واحدًا على الأقل أولًا" },
-  calc_success_title:  { en: "Orders Confirmed!", ar: "تم تأكيد الطلبات!" },
+  calc_success_title:  { en: "Order received!", ar: "تم استلام طلبك!" },
 
   // ---------- category options (value stays fixed English; only the label shown changes) ----------
   cat_clothes:      { en: "Clothes (Regular)", ar: "ملابس عادية" },
@@ -671,6 +671,22 @@ const I18N = {
   auth_side_2:     { en: "Save your delivery details for faster checkout", ar: "احفظ بيانات التوصيل عشان طلبك الجاي يبقى أسرع" },
   auth_side_3:     { en: "See your full order history any time", ar: "شوف سجل طلباتك كله في أي وقت" },
   auth_back_home:  { en: "Back to home", ar: "العودة إلى الرئيسية" },
+
+  // ---------- checkout review + header cart (2 Dec 2026) ----------
+  co_details_hint: { en: "Where should we deliver? We'll also call this number to review the order with you before buying.", ar: "هنوصّل فين؟ وهنكلمك على الرقم ده نراجع معاك الطلب قبل ما نشتري." },
+  co_review_t:     { en: "Review your order", ar: "راجع طلبك" },
+  co_review_d:     { en: "This is exactly what we'll buy for you — check the link, quantity, size and notes.", ar: "ده بالظبط اللي هنشتريهولك — راجع الرابط والكمية والمقاس والملاحظات." },
+  co_edit:         { en: "✏️ Edit", ar: "✏️ تعديل" },
+  co_total_incl:   { en: "shipping & customs included", ar: "شامل الشحن والجمارك" },
+  hc_title:        { en: "Your cart", ar: "سلتك" },
+  hc_calc_t:       { en: "Orders from US stores", ar: "طلبات من أمريكا" },
+  hc_mart_t:       { en: "Try Shoppy Mart", ar: "Try Shoppy Mart" },
+  hc_empty_t:      { en: "Your cart is empty", ar: "سلتك فاضية" },
+  hc_empty_d:      { en: "Paste a US product link to get a price, or shop ready-to-ship items in the Mart.", ar: "حط رابط أي منتج من أمريكا واعرف سعره، أو اتسوّق منتجات جاهزة من المارت." },
+  hc_go_calc:      { en: "Get a Price", ar: "احسب السعر" },
+  hc_go_mart:      { en: "Browse the Mart", ar: "تصفّح المارت" },
+  hc_subtotal:     { en: "Subtotal", ar: "الإجمالي" },
+  hc_checkout:     { en: "Complete order", ar: "كمّل الطلب" },
 
   // ---------- 404 ----------
   nf_title:        { en: "This page doesn't exist", ar: "هذه الصفحة غير موجودة" },

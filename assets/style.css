@@ -342,6 +342,47 @@ html[lang="ar"] .foot-grid h4{letter-spacing:0}
   border:2px solid var(--white);
 }
 
+.cart-btn{display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.cart-btn svg{display:block}
+.cart-badge.bump{animation:hcBump .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes hcBump{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+
+/* ═══════════════ header mini-cart (all customer pages) ═══════════════ */
+.hc-wrap{position:relative;display:inline-flex}
+.hc-panel{position:absolute;top:calc(100% + 10px);inset-inline-end:0;width:350px;max-height:min(70vh,560px);overflow:auto;
+  background:var(--white);border:1px solid var(--line);border-radius:var(--r3);box-shadow:var(--sh-4);z-index:80;
+  animation:fadeUp .22s cubic-bezier(.2,.8,.2,1);text-align:start}
+.hc-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);
+  position:sticky;top:0;background:var(--white);z-index:1}
+.hc-head b{font-size:15px;color:var(--ink)}
+.hc-x{background:none;border:0;cursor:pointer;font-size:15px;color:var(--ink-3);width:32px;height:32px;border-radius:var(--r-xs)}
+.hc-x:hover{background:var(--blue-50);color:var(--ink)}
+.hc-body{padding:6px 16px 16px}
+.hc-sec{padding:12px 0 4px}
+.hc-sec + .hc-sec{border-top:1px dashed var(--line-2,var(--line));margin-top:10px}
+.hc-sec-t{font-size:11.5px;font-weight:800;color:var(--ink-3);letter-spacing:.04em;text-transform:uppercase;margin-bottom:8px}
+html[lang="ar"] .hc-sec-t{letter-spacing:0;text-transform:none}
+.hc-line{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--surface-2,var(--line))}
+.hc-line-i{min-width:0}
+.hc-line-n{font-weight:700;font-size:13.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hc-line-m{font-size:12px;color:var(--ink-3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hc-line-p{font-family:var(--fm);font-weight:700;font-size:13px;color:var(--ink);white-space:nowrap}
+.hc-more{font-size:12px;color:var(--ink-3);padding:8px 0 0}
+.hc-sub{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:14px;color:var(--ink-2)}
+.hc-sub b{font-family:var(--fm);color:var(--ok);font-size:15px}
+.hc-sec .btn{min-height:44px;padding:11px 16px}
+.hc-empty{padding:22px 18px 18px;text-align:center}
+.hc-empty-ic{width:56px;height:56px;border-radius:50%;background:var(--blue-50);color:var(--blue-700);display:flex;align-items:center;justify-content:center;margin:0 auto 12px}
+.hc-empty-ic svg{width:26px;height:26px}
+.hc-empty-t{font-weight:800;font-size:15px;color:var(--ink)}
+.hc-empty p{font-size:13px;color:var(--ink-3);line-height:1.6;margin:6px 0 16px}
+.hc-empty .btn + .btn{margin-top:8px}
+@media(max-width:560px){
+  .hc-panel{position:fixed;top:64px;inset-inline:12px;width:auto;max-height:calc(100vh - 84px)}
+  .cart-btn{width:40px;height:40px}
+}
+@media(max-width:360px){.nav-actions{gap:6px}.cart-btn,.burger,.btn.burger{width:38px;height:38px}}
+
 /* ═══════════════ product image frame (mart + admin) ═══════════════ */
 .prod-img{
   aspect-ratio:1/1;border-radius:var(--r2);overflow:hidden;background:var(--white);
