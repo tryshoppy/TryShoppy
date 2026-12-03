@@ -2079,6 +2079,66 @@ async function routeHide(bk, key){
   routeSave(); renderRoute();
   toast("ok", key ? "🙈 اتشال من عندك" : "🧹 شحنة " + tsEscapeHtml(sh.label) + " اتشالت من عندك", 2500);
 }
+/** ✅ (3 ديسمبر — للأدمن) علّم الشحنة كلها (أو العملاء المحددين) "اتسلّمت" مرة واحدة.
+ *  بيحوّل كل طلبات الشحنة اللي لسه "في المكتب" أو "في الطريق" لـ Delivered من غير
+ *  تحصيل — اللي باقي على العميل بيفضل على الطلب والمكتب يسجّله. المؤجل مابيتغيّرش. */
+function shipOpenOrders(bk, keys){
+  const sh = SHIP.ships[bk]; if(!sh) return { custs: 0, orders: [], held: 0, due: 0 };
+  let custs = 0, held = 0, due = 0; const orders = [];
+  sh.stops.forEach(st => {
+    if(keys && keys.indexOf(st.key) === -1) return;
+    const rows = shipRows(CUSTOMERS.find(x => x.key === st.key), bk);
+    const ready = rows.filter(o => String(o.status).trim() !== HOLD);
+    held += rows.length - ready.length;
+    if(ready.length){ custs++; let d = 0; ready.forEach(o => { orders.push(String(o.order)); d += num(o.due); }); due += Math.max(0, d); }
+  });
+  return { custs, orders, held, due };
+}
+async function shipMarkDelivered(bk){
+  if(busy || !isAdminUser()) return;
+  const sh = SHIP.ships[bk]; if(!sh) return;
+  const keys = shipSelKeys(bk);
+  const f = shipOpenOrders(bk, keys.length ? keys : null);
+  if(!f.orders.length) return toast("err", "مفيش طلبات مفتوحة " + (keys.length ? "في المحدد" : "في الشحنة دي") + " تتعلّم اتسلّمت" + (f.held ? " (فيه " + f.held + " مؤجل — سلّمهم من كارت العميل)" : ""), 4000);
+  const ok = await confirmSheet("✅ " + (keys.length ? "المحدد اتسلّم" : "الشحنة كلها اتسلّمت"),
+    "<b>" + f.custs + "</b> عميل (" + f.orders.length + " طلب) من شحنة <b>" + tsEscapeHtml(sh.label) + "</b> هيتعلّموا <b>اتسلّم (Delivered)</b> في السيستم." +
+    (f.due > 0.5 ? "<br><br>⚠️ باقي عليهم <b>" + money(f.due) + " ج.م</b> — مش هيتسجّل كتحصيل. هيفضل على الطلبات والمكتب يسجّله من الداشبورد." : "") +
+    (f.held ? "<br><br>⏸️ <b>" + f.held + "</b> طلب مؤجل مش هيتغيّر." : "") +
+    "<br><br>📧 العملاء هيوصلهم إيميل \"تم التسليم\" زي العادي.", "علّم اتسلّم");
+  if(!ok) return;
+  lockUI(true);
+  try{
+    for(let i = 0; i < f.orders.length; i++){
+      toast("ok", "⏳ بيتسجّل " + (i + 1) + " من " + f.orders.length + "…");
+      try{ await tsPostScript(scriptURL, { action: "updateStatus", user: getCurrentUser(), staffToken: getStaffToken(), source: "courier-admin-bulk", order: f.orders[i], status: "Delivered" }); }catch(e){}
+      if(i < f.orders.length - 1) await new Promise(r => setTimeout(r, 350));
+    }
+    // ✔️ التأكيد الحقيقي من السيرفر (30 طلب في المرة)
+    await new Promise(r => setTimeout(r, 900));
+    let failed = f.orders.slice();
+    for(let attempt = 0; attempt < 3 && failed.length; attempt++){
+      if(attempt) await new Promise(r => setTimeout(r, 1500));
+      const still = [];
+      for(let j = 0; j < failed.length; j += 30){
+        const part = failed.slice(j, j + 30);
+        try{
+          const st = await fetchCheck(part);
+          part.forEach(id => { const o = st.find(x => String(x.order) === id); if(!o || o.missing || String(o.status).trim() !== "Delivered") still.push(id); });
+        }catch(e){ if(e.auth){ alert("⚠️ انتهت الجلسة — يُرجى تسجيل الدخول مرة أخرى."); logout(); return; } still.push(...part); }
+      }
+      failed = still;
+    }
+    const done = f.orders.filter(id => failed.indexOf(id) === -1);
+    applyLocal(done.map(id => ({ order: id, status: "Delivered" })));
+    keys.forEach(k => { delete SHIP_SEL[bk + "|" + k]; });
+    if(failed.length) toast("err", "⚠️ اتسجّل " + done.length + " من " + f.orders.length + " — مااتأكدش: " + tsEscapeHtml(failed.join("، ")) + ". جرّب تاني.", 9000);
+    else toast("ok", "✅ " + done.length + " طلب في شحنة " + tsEscapeHtml(sh.label) + " اتعلّموا اتسلّموا", 3500);
+  } finally {
+    lockUI(false);
+    loadData(false);
+    if(isAdminUser()) repLoad().then(ok2 => { if(ok2){ renderRoute(); renderCash(); } }).catch(() => {});
+  }
+}
 /** ↩️ رجّع كل اللي اتشال (لو اتشال بالغلط) */
 async function routeUnhide(){
   const n = Object.keys(hiddenGet()).length; if(!n) return;
@@ -2215,6 +2275,7 @@ function renderRoute(){
       legs.map(lg => '<a class="btn sm nav" style="text-decoration:none" href="' + tsSafeHref(lg.url) + '" target="_blank" rel="noopener">🧭 افتح في Google Maps' +
         (legs.length > 1 ? ' — الجزء ' + Math.ceil(lg.from / 10) : '') + '</a>').join("") +
       (doneN && doneN < sh.stops.length ? '<button class="btn sm del" onclick="routeDelDone(\'' + A + '\')">🗑 مسح المسلَّم (' + doneN + ')</button>' : '') +
+      (ADMIN && shipOpenOrders(bk, SELN ? shipSelKeys(bk) : null).orders.length ? '<button class="btn sm" style="background:var(--ok,#16a34a);color:#fff" onclick="shipMarkDelivered(\'' + A + '\')">✅ ' + (SELN ? 'علّم المحدد اتسلّم (' + SELN + ')' : 'الشحنة كلها اتسلّمت') + '</button>' : '') +
       '<button class="btn sm del" onclick="routeHide(\'' + A + '\')">🧹 خلصت الشحنة دي — شيلها من عندي</button>' +
     '</div></div></div>';
     return h;
