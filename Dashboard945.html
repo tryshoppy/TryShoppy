@@ -239,6 +239,12 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .ex-row .ex-amt{text-align:end;font-family:var(--fm);font-weight:800;font-size:13.5px;color:var(--dead);white-space:nowrap}
 .ex-row .ex-amt small{display:block;font-size:11px;color:var(--ink-2);font-weight:600}
 .ex-empty{font-size:12.5px;color:var(--ink-3);text-align:center;padding:12px 0}
+.ex-rate{border:1px solid var(--gold);background:var(--gold-wash);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.ex-rate label{display:block;font-size:12.5px;font-weight:800;margin-bottom:6px}
+.ex-rate-row{display:flex;gap:8px}
+.ex-rate-row input{flex:1;min-width:0}
+.ex-rate-row button{border:none;background:var(--gold);color:var(--navy);font-weight:800;border-radius:9px;padding:0 14px;cursor:pointer}
+.ex-rate small{display:block;font-size:11.5px;color:var(--ink-2);margin-top:5px}
 .ex-chk-head{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink-2);margin-bottom:8px}
 .ex-chk-head b{color:var(--ink);font-family:var(--fm)}
 .ex-chk{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-bottom:14px}
@@ -1119,7 +1125,12 @@ let EXPENSES = [];
 let EXP_ON = false;
 let EXP_MATCHED = [];      // مصروفات الفلتر الحالي (للنافذة)
 
+/* 💱 صف "سعر دولار الشحنة" (id بيبدأ بـ EXPRATE): مش مصروف، بيحدد سعر الدولار
+   اللي بتتحسب بيه تكلفة طلبات الشحنة. مبلغه 0.01 دولار بس لأن السيرفر بيرفض الصفر،
+   وبيتحسب هنا صفر في كل المجاميع. */
+function isRateRow(e){ return /^EXPRATE/i.test(String(e && e.id || "")); }
 function expEgp(e){
+    if(isRateRow(e)) return 0;
     const a = parseFloat(e.amount) || 0;
     return String(e.currency).toUpperCase() === "USD" ? a * (parseFloat(e.rate) || EXP_DEFAULT_RATE) : a;
 }
@@ -1133,7 +1144,7 @@ let EXP_RATE_BY_ARR = new Map();
 function buildArrivalRates(){
     const acc = new Map();
     EXPENSES.forEach(e => {
-        if(String(e.currency).toUpperCase() !== "USD") return;
+        if(String(e.currency).toUpperCase() !== "USD" || isRateRow(e)) return;
         const raw = String(e.arrivaldate || "").trim();
         const amt = parseFloat(e.amount) || 0, rate = parseFloat(e.rate) || 0;
         if(!raw || !(amt > 0) || !(rate > 0)) return;
@@ -1142,7 +1153,15 @@ function buildArrivalRates(){
         acc.set(k, cur);
     });
     EXP_RATE_BY_ARR = new Map([...acc].map(([k, v]) => [k, v.egp / v.usd]));
+    EXP_RATE_SET = new Map();
+    EXPENSES.filter(isRateRow)
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)))
+        .forEach(e => {
+            const k = arrKeyD(String(e.arrivaldate || "").trim()), rate = parseFloat(e.rate) || 0;
+            if(k && rate > 1) { EXP_RATE_BY_ARR.set(k, rate); EXP_RATE_SET.set(k, rate); }
+        });
 }
+let EXP_RATE_SET = new Map();   // الشحنات اللي سعر دولارها متحدد يدوي
 function rateForArrival(raw){
     const k = arrKeyD(raw);
     return (k && EXP_RATE_BY_ARR.get(k)) || EXP_DEFAULT_RATE;
@@ -1275,7 +1294,14 @@ function renderExpenseChecklist(){
     if(!box) return;
     const b = String(document.getElementById("exArrival").value || "").trim().toUpperCase();
     if(!b){ box.innerHTML = '<div class="ex-empty">اختر موعد الوصول فوق علشان تشوف بنود الشحنة دي</div>'; return; }
-    const rows = EXPENSES.filter(e => String(e.arrivaldate || "").trim().toUpperCase() === b);
+    const rows = EXPENSES.filter(e => !isRateRow(e) && String(e.arrivaldate || "").trim().toUpperCase() === b);
+    const raw = String(document.getElementById("exArrival").value || "").trim();
+    const ak = arrKeyD(raw), curRate = rateForArrival(raw);
+    const src = EXP_RATE_SET.has(ak) ? "متحدد يدوي" : EXP_RATE_BY_ARR.has(ak) ? "متوسط مصروفات الدولار" : "السعر الافتراضي";
+    const rateBox = `<div class="ex-rate"><label>💱 سعر دولار الشحنة (لحساب تكلفة الطلبات)</label>
+        <div class="ex-rate-row"><input id="exBatchRate" type="number" step="any" min="1" inputmode="decimal" value="${+curRate.toFixed(2)}">
+        <button type="button" id="exBatchRateBtn" onclick="saveBatchRate()">حفظ السعر</button></div>
+        <small>الحالي: ${+curRate.toFixed(2)} — ${src}</small><div class="ao-msg" id="exRateMsg"></div></div>`;
     const lump = rows.some(e => /اجمالي|إجمالي|OPEX/i.test(String(e.note || "")));
     let done = 0;
     const cells = EXP_CHECKLIST.map(it => {
@@ -1293,8 +1319,43 @@ function renderExpenseChecklist(){
           </div>`;
     }).join("");
     const total = rows.reduce((s, e) => s + expEgp(e), 0);
-    box.innerHTML = `<div class="ex-chk-head"><span>المتقفل: <b>${done} / ${EXP_CHECKLIST.length}</b></span><span>إجمالي مصروفات الشحنة: <b>${fmtEgp(total)}</b></span></div>
+    box.innerHTML = rateBox + `<div class="ex-chk-head"><span>المتقفل: <b>${done} / ${EXP_CHECKLIST.length}</b></span><span>إجمالي مصروفات الشحنة: <b>${fmtEgp(total)}</b></span></div>
         <div class="ex-chk">${cells}</div>`;
+}
+async function saveBatchRate(){
+    const raw = String(document.getElementById("exArrival").value || "").trim();
+    const rate = parseFloat(document.getElementById("exBatchRate").value);
+    const msg = document.getElementById("exRateMsg");
+    msg.className = "ao-msg err";
+    if(!raw){ msg.textContent = "اختر موعد الوصول الأول"; return; }
+    if(!(rate > 1 && rate < 1000)){ msg.textContent = "سعر الدولار غير صحيح"; return; }
+    const tag = raw.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 12);
+    const id = "EXPRATE-" + tag + "-" + Date.now().toString(36).toUpperCase().slice(-6);
+    const btn = document.getElementById("exBatchRateBtn");
+    tsSetBtnLoading(btn, "جارٍ الحفظ...");
+    try{
+        await tsPostScript(scriptURL, {
+            action: "addExpense", id, date: dayKeyD(new Date()), arrivaldate: raw, type: "أخرى",
+            amount: 0.01, currency: "USD", rate,
+            note: "سعر دولار الشحنة " + rate + " (مش مصروف — لحساب تكلفة الطلبات)",
+            staffToken: getStaffToken()
+        });
+        let ok = false;
+        for(let i = 0; i < 3 && !ok; i++){
+            await new Promise(r => setTimeout(r, 1200 + i * 800));
+            await loadExpenses();
+            ok = EXPENSES.some(e => e.id === id);
+        }
+        tsClearBtnLoading(btn);
+        if(!ok){ msg.textContent = "⚠️ لم نتأكد من الحفظ — حاول مرة أخرى."; return; }
+        applyFilters();
+        renderExpenseList();
+        const m2 = document.getElementById("exRateMsg");
+        if(m2){ m2.className = "ao-msg ok"; m2.textContent = "✅ تم — تكلفة طلبات الشحنة دي بقت على " + rate; }
+    }catch(err){
+        tsClearBtnLoading(btn);
+        msg.textContent = "❌ تعذر الاتصال بالخادم. " + err;
+    }
 }
 function exFillItem(k){
     const it = EXP_CHECKLIST.find(x => x.k === k);
@@ -1323,7 +1384,7 @@ document.addEventListener("change", e => { if(e.target && e.target.name === "exC
 
 function renderExpenseList(){
     renderExpenseChecklist();
-    const list = EXP_MATCHED.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const list = EXP_MATCHED.filter(e => !isRateRow(e)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const total = list.reduce((s, e) => s + expEgp(e), 0);
     const filtered = list.length !== EXPENSES.length;
     document.getElementById("exListTitle").innerText =
