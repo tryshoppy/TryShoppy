@@ -1263,7 +1263,7 @@ const EXP_CHECKLIST = [
     {k:"pack",    label:"تغليف (30 للطلب)",      type:"تغليف",         kind:"fix", typeOnly:"تغليف"},
     {k:"uswh",    label:"مخازن أمريكا",          type:"شحن دولي",      kind:"fix", re:/مخازن أمريكا|USWH/i},
     {k:"food",    label:"أكل الرحلة",            type:"أخرى",          kind:"fix", re:/أكل|FOOD/i},
-    {k:"claude",  label:"اشتراك Claude",         type:"أخرى",          kind:"fix", re:/اشتراك\s*(Claude|كلود)|CLAUDESUB/i}
+    {k:"subs",    label:"الاشتراكات (Claude، Meta، Google، Gmail)", type:"أخرى", kind:"fix", re:/اشتراك\s*(Claude|كلود|Meta|ميتا|Google|جوجل|Gmail)|-SUB/i}
 ];
 function exItemMatch(it, e){
     if(it.typeOnly) return String(e.type || "").trim() === it.typeOnly;
