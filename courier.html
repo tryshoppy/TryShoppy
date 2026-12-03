@@ -1200,6 +1200,7 @@ async function shipAssign(bk, key, to){
   const c = CUSTOMERS.find(x => x.key === key);
   const orders = shipRows(c, bk).map(o => String(o.order));
   if(!orders.length) return renderRoute();
+  if(to === "__done") return shipMarkDelivered(bk, [key]);
   if(to === "__none") to = "";
   to = resolveTarget(to);
   if(to === null) return renderRoute();
@@ -1275,6 +1276,7 @@ async function shipAssignSel(bk, to){
   const custs = keys.map(k => CUSTOMERS.find(x => x.key === k)).filter(Boolean);
   const orders = [].concat(...custs.map(c => shipRows(c, bk).map(o => String(o.order))));
   if(!orders.length) return renderRoute();
+  if(to === "__done") return shipMarkDelivered(bk, keys);
   if(to === "__none") to = ""; else { to = resolveTarget(to); if(!to) return renderRoute(); }
   const ok = await confirmSheet(to ? "✅ توزيع المحدد" : "↩️ إلغاء التوزيع",
     '<b>' + custs.length + '</b> عميل (' + orders.length + ' طلب) من شحنة ' + tsEscapeHtml(SHIP.ships[bk].label) + (to ? ' ← <b>' + tsEscapeHtml(courierLabel(to)) + '</b>' : ' — مش هيظهروا لأي مندوب'), "تأكيد");
@@ -2079,7 +2081,7 @@ async function routeHide(bk, key){
   routeSave(); renderRoute();
   toast("ok", key ? "🙈 اتشال من عندك" : "🧹 شحنة " + tsEscapeHtml(sh.label) + " اتشالت من عندك", 2500);
 }
-/** ✅ (3 ديسمبر — للأدمن) علّم الشحنة كلها (أو العملاء المحددين) "اتسلّمت" مرة واحدة.
+/** ✅ (3 ديسمبر — للأدمن) "تم التسليم" من قايمة التوزيع جنب اسم العميل (أو للمحددين من شريط التحديد).
  *  بيحوّل كل طلبات الشحنة اللي لسه "في المكتب" أو "في الطريق" لـ Delivered من غير
  *  تحصيل — اللي باقي على العميل بيفضل على الطلب والمكتب يسجّله. المؤجل مابيتغيّرش. */
 function shipOpenOrders(bk, keys){
@@ -2094,18 +2096,20 @@ function shipOpenOrders(bk, keys){
   });
   return { custs, orders, held, due };
 }
-async function shipMarkDelivered(bk){
-  if(busy || !isAdminUser()) return;
-  const sh = SHIP.ships[bk]; if(!sh) return;
-  const keys = shipSelKeys(bk);
+async function shipMarkDelivered(bk, keys){
+  if(busy || !isAdminUser()) return renderRoute();
+  const sh = SHIP.ships[bk]; if(!sh) return renderRoute();
+  keys = keys || [];
   const f = shipOpenOrders(bk, keys.length ? keys : null);
-  if(!f.orders.length) return toast("err", "مفيش طلبات مفتوحة " + (keys.length ? "في المحدد" : "في الشحنة دي") + " تتعلّم اتسلّمت" + (f.held ? " (فيه " + f.held + " مؤجل — سلّمهم من كارت العميل)" : ""), 4000);
-  const ok = await confirmSheet("✅ " + (keys.length ? "المحدد اتسلّم" : "الشحنة كلها اتسلّمت"),
-    "<b>" + f.custs + "</b> عميل (" + f.orders.length + " طلب) من شحنة <b>" + tsEscapeHtml(sh.label) + "</b> هيتعلّموا <b>اتسلّم (Delivered)</b> في السيستم." +
+  const one = keys.length === 1 ? sh.stops.find(x => x.key === keys[0]) : null;
+  if(!f.orders.length){ renderRoute(); return toast("err", "مفيش طلبات مفتوحة " + (keys.length ? "في المحدد" : "في الشحنة دي") + " تتعلّم اتسلّمت" + (f.held ? " (فيه " + f.held + " مؤجل — سلّمهم من كارت العميل)" : ""), 4000); }
+  const ok = await confirmSheet("✅ تم التسليم",
+    (one ? '<span class="cf-name">' + tsEscapeHtml(one.name || "") + '</span>' + f.orders.length + " طلب"
+         : "<b>" + f.custs + "</b> عميل (" + f.orders.length + " طلب)") + " من شحنة <b>" + tsEscapeHtml(sh.label) + "</b> هيتعلّموا <b>اتسلّم (Delivered)</b>." +
     (f.due > 0.5 ? "<br><br>⚠️ باقي عليهم <b>" + money(f.due) + " ج.م</b> — مش هيتسجّل كتحصيل. هيفضل على الطلبات والمكتب يسجّله من الداشبورد." : "") +
     (f.held ? "<br><br>⏸️ <b>" + f.held + "</b> طلب مؤجل مش هيتغيّر." : "") +
-    "<br><br>📧 العملاء هيوصلهم إيميل \"تم التسليم\" زي العادي.", "علّم اتسلّم");
-  if(!ok) return;
+    "", "تم التسليم");
+  if(!ok) return renderRoute();
   lockUI(true);
   try{
     for(let i = 0; i < f.orders.length; i++){
@@ -2201,7 +2205,8 @@ function shipWho(bk, c){
     : '<span class="who' + (named.some(isExternal) ? ' arx' : '') + '">' + tsEscapeHtml(named.map(n => isExternal(n) ? courierLabel(n) : "👤 " + courierLabel(n)).join(" + ")) + (who.length > named.length ? ' (جزء)' : '') + '</span>';
   const sel = '<select class="who-sel" onchange="shipAssign(\'' + tsJsAttr(bk) + '\',\'' + tsJsAttr(c ? c.key : "") + '\',this.value)">' +
     '<option value="" selected disabled>🔁 وزّع…</option>' + assignTargets("") +
-    (named.length ? '<option value="__none">↩️ إلغاء التوزيع</option>' : '') + '</select>';
+    (named.length ? '<option value="__none">↩️ إلغاء التوزيع</option>' : '') +
+    (shipRows(c, bk).some(o => String(o.status).trim() !== HOLD) ? '<option value="__done">✅ تم التسليم</option>' : '') + '</select>';
   return tag + (c ? sel : '');
 }
 function renderRoute(){
@@ -2238,7 +2243,7 @@ function renderRoute(){
     if(ADMIN && SERVER_ASSIGN){
       const lnk = (m, t) => '<button type="button" class="sel-l" onclick="shipSelAll(\'' + A + '\',\'' + m + '\')">' + t + '</button>';
       h += '<div class="sel-bar' + (SELN ? ' on' : '') + '">' +
-        (SELN ? '<b>☑️ ' + SELN + ' محدد</b><select class="who-sel" onchange="shipAssignSel(\'' + A + '\',this.value)"><option value="" selected disabled>✅ وزّع المحدد على…</option>' + assignTargets("") + '<option value="__none">↩️ إلغاء التوزيع</option></select>' + lnk("none", "✕ إلغاء التحديد")
+        (SELN ? '<b>☑️ ' + SELN + ' محدد</b><select class="who-sel" onchange="shipAssignSel(\'' + A + '\',this.value)"><option value="" selected disabled>✅ وزّع المحدد على…</option>' + assignTargets("") + '<option value="__none">↩️ إلغاء التوزيع</option><option value="__done">✅ تم التسليم</option></select>' + lnk("none", "✕ إلغاء التحديد")
               : (FREE.n ? '<b style="color:var(--warn)">⚪ ' + FREE.n + ' مش متوزّع</b>' : '<b>☑️ اختار عملاء للتوزيع</b>')) +
         '<div class="sel-ls">' + lnk("all", "حدد الكل") + (FREE.n ? lnk("free", "حدد غير الموزّع") : '') + '</div></div>';
     }
@@ -2275,7 +2280,6 @@ function renderRoute(){
       legs.map(lg => '<a class="btn sm nav" style="text-decoration:none" href="' + tsSafeHref(lg.url) + '" target="_blank" rel="noopener">🧭 افتح في Google Maps' +
         (legs.length > 1 ? ' — الجزء ' + Math.ceil(lg.from / 10) : '') + '</a>').join("") +
       (doneN && doneN < sh.stops.length ? '<button class="btn sm del" onclick="routeDelDone(\'' + A + '\')">🗑 مسح المسلَّم (' + doneN + ')</button>' : '') +
-      (ADMIN && shipOpenOrders(bk, SELN ? shipSelKeys(bk) : null).orders.length ? '<button class="btn sm" style="background:var(--ok,#16a34a);color:#fff" onclick="shipMarkDelivered(\'' + A + '\')">✅ ' + (SELN ? 'علّم المحدد اتسلّم (' + SELN + ')' : 'الشحنة كلها اتسلّمت') + '</button>' : '') +
       '<button class="btn sm del" onclick="routeHide(\'' + A + '\')">🧹 خلصت الشحنة دي — شيلها من عندي</button>' +
     '</div></div></div>';
     return h;
