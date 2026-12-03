@@ -1276,7 +1276,7 @@ function renderExpenseChecklist(){
     const b = String(document.getElementById("exArrival").value || "").trim().toUpperCase();
     if(!b){ box.innerHTML = '<div class="ex-empty">اختر موعد الوصول فوق علشان تشوف بنود الشحنة دي</div>'; return; }
     const rows = EXPENSES.filter(e => String(e.arrivaldate || "").trim().toUpperCase() === b);
-    const lump = rows.some(e => /اجمالي|إجمالي/.test(String(e.note || "")));
+    const lump = rows.some(e => /اجمالي|إجمالي|OPEX/i.test(String(e.note || "")));
     let done = 0;
     const cells = EXP_CHECKLIST.map(it => {
         const m = rows.filter(e => exItemMatch(it, e));
