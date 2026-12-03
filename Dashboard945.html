@@ -239,6 +239,18 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .ex-row .ex-amt{text-align:end;font-family:var(--fm);font-weight:800;font-size:13.5px;color:var(--dead);white-space:nowrap}
 .ex-row .ex-amt small{display:block;font-size:11px;color:var(--ink-2);font-weight:600}
 .ex-empty{font-size:12.5px;color:var(--ink-3);text-align:center;padding:12px 0}
+.ex-chk-head{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink-2);margin-bottom:8px}
+.ex-chk-head b{color:var(--ink);font-family:var(--fm)}
+.ex-chk{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-bottom:14px}
+.ex-ci{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:7px 10px;background:var(--paper);font-size:12.5px}
+.ex-ci .ex-ci-l{flex:1;min-width:0;font-weight:700;color:var(--ink)}
+.ex-ci .ex-ci-l small{display:block;font-weight:600;font-size:11px;color:var(--ink-3)}
+.ex-ci .ex-ci-v{font-family:var(--fm);font-weight:800;white-space:nowrap}
+.ex-ci.ok{border-color:#B9E2D2;background:#F1FAF6}
+.ex-ci.ok .ex-ci-v{color:var(--ok)}
+.ex-ci.miss{border-color:#F3C9C9;background:#FDF4F4}
+.ex-ci.miss .ex-ci-v{color:var(--dead)}
+.ex-ci button{border:1px solid var(--line);background:#fff;border-radius:7px;padding:4px 9px;font-size:12px;font-weight:800;cursor:pointer;color:var(--ink)}
 .kpi.k-exp,.kpi.k-np{cursor:default}
 .kpi.k-exp{cursor:pointer}
 .kpi .ksub{font-size:11px;color:var(--ink-2);margin-top:3px}
@@ -581,8 +593,8 @@ tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
       <div class="ao-grid">
         <div class="ao-f"><label>النوع *</label><select id="exType"></select></div>
         <div class="ao-f"><label>موعد الوصول (الشحنة)</label>
-          <select id="exArrivalPick" onchange="if(this.value){document.getElementById('exArrival').value=this.value;} this.value='';" style="margin-bottom:6px"></select>
-          <input id="exArrival" type="text" list="exArrivalList" placeholder="أدخل أو اختر موعد الوصول — أو اتركه فارغًا">
+          <select id="exArrivalPick" onchange="if(this.value){document.getElementById('exArrival').value=this.value;} this.value=''; renderExpenseChecklist();" style="margin-bottom:6px"></select>
+          <input id="exArrival" type="text" list="exArrivalList" oninput="renderExpenseChecklist()" placeholder="أدخل أو اختر موعد الوصول — أو اتركه فارغًا">
           <datalist id="exArrivalList"></datalist></div>
         <div class="ao-f"><label>التاريخ</label><input id="exDate" type="date"></div>
       </div>
@@ -599,6 +611,9 @@ tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
       <div class="ao-f"><label>ملاحظة</label><input id="exNote" type="text" maxlength="300" placeholder="مثلًا: فاتورة شحن الشحنة / رقم الإيصال"></div>
       <div class="ao-msg" id="exMsg"></div>
       <button type="button" class="ao-addbtn" id="exSave" onclick="submitExpense()">حفظ المصروف</button>
+
+      <div class="ao-sec" id="exChkTitle">📋 بنود الشحنة</div>
+      <div id="exChk"></div>
 
       <div class="ao-sec" id="exListTitle">المصروفات</div>
       <div id="exList"></div>
@@ -1232,6 +1247,64 @@ function openExpenses(){
 }
 function closeExpenses(){ document.getElementById("exOverlay").classList.remove("show"); }
 
+/* 📋 بنود مصروفات كل شحنة (هيثم 3/12/2026): كل شحنة لازم يتسجل لها البنود دي.
+   الثابتة (fix) بيحسبها ويسجلها Claude بعد وصول الشحنة بـ 10 أيام، والمتغيرة (var)
+   بيسأل عليها هيثم. البند "متقفل" لو له أي صف في Expenses لنفس موعد الوصول
+   (حتى لو بـ 0 وملاحظة "لا يوجد"). صف "اجمالي المصروفات" بيغطي بنود السفر. */
+const EXP_CHECKLIST = [
+    {k:"flights", label:"طيران",                 type:"أخرى",          kind:"var", re:/طيران|تذاكر|تذكرة/, travel:true},
+    {k:"hotel",   label:"فندق",                  type:"أخرى",          kind:"var", re:/فندق/, travel:true},
+    {k:"car",     label:"عربية من المطار",       type:"أخرى",          kind:"var", re:/عربي|سيار/, travel:true},
+    {k:"customs", label:"جمارك ومصروفات المطار", type:"جمارك",         kind:"var", re:/جمارك/, travel:true},
+    {k:"bag",     label:"شنطة / وزن زيادة",      type:"شحن دولي",      kind:"var", re:/شنط|وزن زياد/, travel:true},
+    {k:"courier", label:"توصيل عبد الرحمن",      type:"مندوب / توصيل", kind:"var", re:/عبد الرحمن|COURIER/i},
+    {k:"ads",     label:"إعلانات",               type:"إعلانات",       kind:"fix", typeOnly:"إعلانات"},
+    {k:"aramex",  label:"أرامكس (120 للشحنة)",   type:"مندوب / توصيل", kind:"fix", re:/أرامكس|ARAMEX/i},
+    {k:"pack",    label:"تغليف (30 للطلب)",      type:"تغليف",         kind:"fix", typeOnly:"تغليف"},
+    {k:"uswh",    label:"مخازن أمريكا",          type:"شحن دولي",      kind:"fix", re:/مخازن أمريكا|USWH/i},
+    {k:"food",    label:"أكل الرحلة",            type:"أخرى",          kind:"fix", re:/أكل|FOOD/i},
+    {k:"claude",  label:"اشتراك Claude",         type:"أخرى",          kind:"fix", re:/اشتراك\s*(Claude|كلود)|CLAUDESUB/i}
+];
+function exItemMatch(it, e){
+    if(it.typeOnly) return String(e.type || "").trim() === it.typeOnly;
+    return it.re.test(String(e.note || "") + " " + String(e.id || ""));
+}
+function renderExpenseChecklist(){
+    const box = document.getElementById("exChk");
+    if(!box) return;
+    const b = String(document.getElementById("exArrival").value || "").trim().toUpperCase();
+    if(!b){ box.innerHTML = '<div class="ex-empty">اختر موعد الوصول فوق علشان تشوف بنود الشحنة دي</div>'; return; }
+    const rows = EXPENSES.filter(e => String(e.arrivaldate || "").trim().toUpperCase() === b);
+    const lump = rows.some(e => /اجمالي|إجمالي/.test(String(e.note || "")));
+    let done = 0;
+    const cells = EXP_CHECKLIST.map(it => {
+        const m = rows.filter(e => exItemMatch(it, e));
+        const byLump = !m.length && lump && it.travel;
+        const ok = m.length > 0 || byLump;
+        if(ok) done++;
+        const sum = m.reduce((s, e) => s + expEgp(e), 0);
+        const val = byLump ? "ضمن الإجمالي" : m.length ? (sum ? fmtEgp(sum) : "لا يوجد") : "ناقص";
+        const kind = it.kind === "fix" ? "ثابت · بيسجله Claude" : "متغير · محتاج رقمك";
+        return `<div class="ex-ci ${ok ? "ok" : "miss"}">
+            <div class="ex-ci-l">${ok ? "✅" : "⏳"} ${tsEscapeHtml(it.label)}<small>${kind}</small></div>
+            <div class="ex-ci-v">${tsEscapeHtml(val)}</div>
+            ${ok ? "" : `<button type="button" onclick="exFillItem('${it.k}')">سجّل</button>`}
+          </div>`;
+    }).join("");
+    const total = rows.reduce((s, e) => s + expEgp(e), 0);
+    box.innerHTML = `<div class="ex-chk-head"><span>المتقفل: <b>${done} / ${EXP_CHECKLIST.length}</b></span><span>إجمالي مصروفات الشحنة: <b>${fmtEgp(total)}</b></span></div>
+        <div class="ex-chk">${cells}</div>`;
+}
+function exFillItem(k){
+    const it = EXP_CHECKLIST.find(x => x.k === k);
+    if(!it) return;
+    document.getElementById("exType").value = it.type;
+    document.getElementById("exNote").value = it.label;
+    const a = document.getElementById("exAmount");
+    a.scrollIntoView({behavior:"smooth", block:"center"});
+    a.focus();
+}
+
 function exCurrency(){ return (document.querySelector('input[name="exCur"]:checked') || {}).value || "EGP"; }
 
 function exCalc(){
@@ -1248,6 +1321,7 @@ document.addEventListener("input", e => { if(e.target && /^ex(Amount|Rate)$/.tes
 document.addEventListener("change", e => { if(e.target && e.target.name === "exCur") exCalc(); });
 
 function renderExpenseList(){
+    renderExpenseChecklist();
     const list = EXP_MATCHED.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const total = list.reduce((s, e) => s + expEgp(e), 0);
     const filtered = list.length !== EXPENSES.length;
