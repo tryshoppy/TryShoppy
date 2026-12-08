@@ -597,7 +597,7 @@ tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
     <div class="ao-body">
       <div class="ao-sec">➕ مصروف جديد</div>
       <div class="ao-grid">
-        <div class="ao-f"><label>النوع *</label><select id="exType"></select></div>
+        <div class="ao-f"><label>النوع *</label><select id="exType" onchange="exTypeChanged()"></select></div>
         <div class="ao-f"><label>موعد الوصول (الشحنة)</label>
           <select id="exArrivalPick" onchange="if(this.value){document.getElementById('exArrival').value=this.value;} this.value=''; renderExpenseChecklist();" style="margin-bottom:6px"></select>
           <input id="exArrival" type="text" list="exArrivalList" oninput="renderExpenseChecklist()" placeholder="أدخل أو اختر موعد الوصول — أو اتركه فارغًا">
@@ -739,7 +739,7 @@ tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
          مش متخزنة في الشيت ولا بتتبعت لأي حد، وبتتبع نفس الفلتر. -->
     <!-- 💸 بيظهروا بس لصاحب صلاحية المصروفات — شوف applyExpensesKpis -->
     <div class="kpi k-exp" id="kpiExp" style="display:none" onclick="openExpenses()" title="اضغط لعرض المصروفات"><h3>المصروفات (OPEX)</h3><div id="totalExp" class="value" style="color:var(--dead)">0</div><div class="ksub" id="totalExpSub"></div></div>
-    <div class="kpi k-np" id="kpiNetProfit" style="display:none"><h3>صافي الربح بعد المصروفات</h3><div id="totalNetProfit" class="value" style="color:var(--ok)">0</div></div>
+    <div class="kpi k-np" id="kpiNetProfit" style="display:none"><h3>صافي الربح بعد المصروفات</h3><div id="totalNetProfit" class="value" style="color:var(--ok)">0</div><div class="ksub" id="totalNetProfitSub"></div></div>
     <div class="kpi k-25"><h3 id="share25Title">25% من الأرباح</h3><div id="totalShare25" class="value" style="color:var(--gold)">0</div></div>
   </div>
 
@@ -1120,7 +1120,11 @@ async function loadRama(){
      فشل أو الموظف مالوش صلاحية، اللوحة بترجع للطريقة القديمة بالظبط.
    • كل مصروف بيتحوّل لجنيه بسعر الدولار المتسجل معاه وقت الشحنة. */
 const EXP_DEFAULT_RATE = 53;
-const EXP_TYPES = ["شحن دولي", "جمارك", "مندوب / توصيل", "تغليف", "إعلانات", "رواتب", "أخرى"];
+const EXP_TYPES = ["شحن دولي", "جمارك", "مندوب / توصيل", "تغليف", "إعلانات", "رواتب", "مرتب المالك", "أخرى"];
+/* 👤 مرتب المالك — بند لوحده (مش جوه "رواتب") عشان الربح قبل/بعد المرتب يبان.
+   اختياره في النموذج بيملا المبلغ بـ OWNER_SALARY_DEFAULT جنيه لو الخانة فاضية. */
+const OWNER_SALARY_TYPE = "مرتب المالك";
+const OWNER_SALARY_DEFAULT = 20000;
 let EXPENSES = [];
 let EXP_ON = false;
 let EXP_MATCHED = [];      // مصروفات الفلتر الحالي (للنافذة)
@@ -1365,6 +1369,17 @@ function exFillItem(k){
     const a = document.getElementById("exAmount");
     a.scrollIntoView({behavior:"smooth", block:"center"});
     a.focus();
+}
+
+function exTypeChanged(){
+    if(document.getElementById("exType").value !== OWNER_SALARY_TYPE) return;
+    const amt = document.getElementById("exAmount");
+    if(!amt.value){
+        amt.value = OWNER_SALARY_DEFAULT;
+        const egp = document.querySelector('input[name="exCur"][value="EGP"]');
+        if(egp) egp.checked = true;
+        exCalc();
+    }
 }
 
 function exCurrency(){ return (document.querySelector('input[name="exCur"]:checked') || {}).value || "EGP"; }
@@ -1771,7 +1786,11 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
     const profitBase = EXP_ON ? totalProfit - totalExp : totalProfit;
     if (EXP_ON) {
         document.getElementById("totalExp").innerText = fmtEgp(totalExp);
-        document.getElementById("totalExpSub").innerText = EXP_MATCHED.length + " مصروف — اضغط للتفاصيل";
+        // 👤 مرتب المالك متحسوب جوه المصروفات، وبيظهر لوحده + الربح قبله
+        const ownerSal = EXP_MATCHED.filter(e => String(e.type || "").trim() === OWNER_SALARY_TYPE).reduce((s, e) => s + expEgp(e), 0);
+        document.getElementById("totalExpSub").innerText = EXP_MATCHED.length + " مصروف" +
+            (ownerSal ? " (منها مرتب المالك " + fmtEgp(ownerSal) + ")" : "") + " — اضغط للتفاصيل";
+        document.getElementById("totalNetProfitSub").innerText = ownerSal ? "قبل مرتب المالك: " + fmtEgp(profitBase + ownerSal) : "";
         document.getElementById("totalNetProfit").innerText = fmtEgp(profitBase);
         document.getElementById("totalNetProfit").style.color = profitBase < 0 ? "var(--dead)" : "var(--ok)";
         if (document.getElementById("exOverlay").classList.contains("show")) renderExpenseList();
