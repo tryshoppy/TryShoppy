@@ -1280,7 +1280,10 @@ const EXP_CHECKLIST = [
     {k:"car",     label:"عربية من المطار",       type:"أخرى",          kind:"var", re:/عربي|سيار/, travel:true},
     {k:"customs", label:"جمارك ومصروفات المطار", type:"جمارك",         kind:"var", re:/جمارك/, travel:true},
     {k:"bag",     label:"شنطة / وزن زيادة",      type:"شحن دولي",      kind:"var", re:/شنط|وزن زياد/, travel:true},
-    {k:"courier", label:"توصيل عبد الرحمن",      type:"مندوب / توصيل", kind:"var", re:/عبد الرحمن|COURIER/i},
+    {k:"courier", label:"توصيل المندوب",         type:"مندوب / توصيل", kind:"var", re:/توصيل المندوب|عبد الرحمن|COURIER/i},
+    /* 👤 مرتب المالك (هيثم 8/12/2026): 20,000 مبدئيًا للشحنة، من شحنة 30 نوفمبر وطالع بس —
+       الشحنات الأقدم مش بتتحاسب عليه (since). */
+    {k:"owner",   label:"مرتب المالك",           type:"مرتب المالك",   kind:"fix", typeOnly:"مرتب المالك", amount:OWNER_SALARY_DEFAULT, since:"2026-11-30"},
     {k:"ads",     label:"إعلانات",               type:"إعلانات",       kind:"fix", typeOnly:"إعلانات"},
     {k:"aramex",  label:"أرامكس (120 للشحنة)",   type:"مندوب / توصيل", kind:"fix", re:/أرامكس|ARAMEX/i},
     {k:"pack",    label:"تغليف (30 للطلب)",      type:"تغليف",         kind:"fix", typeOnly:"تغليف"},
@@ -1308,7 +1311,10 @@ function renderExpenseChecklist(){
         <small>الحالي: ${+curRate.toFixed(2)} — ${src}</small><div class="ao-msg" id="exRateMsg"></div></div>`;
     const lump = rows.some(e => /اجمالي|إجمالي|OPEX/i.test(String(e.note || "")));
     let done = 0;
-    const cells = EXP_CHECKLIST.map(it => {
+    const arrTs = arrDateValueD(raw);
+    const items = EXP_CHECKLIST.filter(it => !it.since || rows.some(e => exItemMatch(it, e)) ||
+        (arrTs !== null && arrTs >= new Date(it.since + "T00:00:00").getTime()));
+    const cells = items.map(it => {
         const m = rows.filter(e => exItemMatch(it, e));
         const byLump = !m.length && lump && it.travel;
         const ok = m.length > 0 || byLump;
@@ -1323,7 +1329,7 @@ function renderExpenseChecklist(){
           </div>`;
     }).join("");
     const total = rows.reduce((s, e) => s + expEgp(e), 0);
-    box.innerHTML = rateBox + `<div class="ex-chk-head"><span>المتقفل: <b>${done} / ${EXP_CHECKLIST.length}</b></span><span>إجمالي مصروفات الشحنة: <b>${fmtEgp(total)}</b></span></div>
+    box.innerHTML = rateBox + `<div class="ex-chk-head"><span>المتقفل: <b>${done} / ${items.length}</b></span><span>إجمالي مصروفات الشحنة: <b>${fmtEgp(total)}</b></span></div>
         <div class="ex-chk">${cells}</div>`;
 }
 async function saveBatchRate(){
@@ -1367,6 +1373,12 @@ function exFillItem(k){
     document.getElementById("exType").value = it.type;
     document.getElementById("exNote").value = it.label;
     const a = document.getElementById("exAmount");
+    if(it.amount){
+        a.value = it.amount;
+        const egp = document.querySelector('input[name="exCur"][value="EGP"]');
+        if(egp) egp.checked = true;
+        exCalc();
+    }
     a.scrollIntoView({behavior:"smooth", block:"center"});
     a.focus();
 }
