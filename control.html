@@ -95,6 +95,7 @@ a{color:var(--gold)}
     <button class="ghost" id="logoutBtn">خروج</button>
   </div>
   <div class="banner hidden" id="setupBanner">⚙️ سكريبت اللوحة (Control_Code.gs) لسه ما اتنشرش — الأوامر الفورية شغالة، بس المهام وسجل الأوامر والطابور هيشتغلوا بعد ما تحط رابطه في CONTROL_API_URL.</div>
+  <div class="banner" id="claudeOffBanner">⏸️ Claude مش بيتابع الطابور دلوقتي — مهمة «Control room queue» متوقفة (هيثم 10/12/2026 لتوفير الاستهلاك). الأوامر الفورية شغالة عادي، لكن أي أمر بيروح الطابور مش هيتنفذ لحد ما المهمة المجدولة تتفعل تاني.</div>
   <div id="masterBox">
     <div class="master">
       <span style="font-size:20px">🧠</span>
@@ -522,7 +523,7 @@ function submit(sec){
     box.innerHTML = '<span>⚡ هيتنفذ فورًا: ' + r.summary + '</span><button class="btn">تأكيد</button><button class="ghost">إلغاء</button>';
   } else {
     if(!CONTROL_API_URL){ box.innerHTML = '<span class="bad">⚠️ مافهمتش الأمر كأمر فوري، والطابور محتاج سكريبت اللوحة يتنشر الأول.</span><button class="ghost">إلغاء</button>'; }
-    else box.innerHTML = '<span>⏳ هيروح الطابور وClaude هينفذه ويكتب النتيجة هنا</span><button class="btn">ابعت</button><button class="ghost">إلغاء</button>';
+    else box.innerHTML = '<span>⏳ هيروح الطابور — ⚠️ Claude متوقف دلوقتي ومش هينفذه لحد ما مهمة الطابور تتفعل</span><button class="btn">ابعت</button><button class="ghost">إلغاء</button>';
   }
   S.pending[sec] && S.pending[sec].remove();
   S.pending[sec] = box;
