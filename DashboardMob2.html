@@ -1793,8 +1793,22 @@ function toggleSelectMode(){
   if (btn) { btn.classList.toggle("on", tsSelectMode); btn.textContent = tsSelectMode ? "☑️ إنهاء التحديد" : "☑️ تحديد للشراء"; }
   tsUpdateSelBar();
 }
+/* 🔒 (16/12 هيثم) التحديد لعميل واحد بس — ممنوع تجميع طلبات أكتر من عميل في رسالة شراء واحدة */
+function tsSelCustKey(id){
+  const o = ordersData.find(x => String(x.order).split(' + ')[0] === id);
+  return o ? (normalizePhone(o.phone) || ("#" + id)) : ("#" + id);
+}
 function tsToggleSel(cb){
   const ids = String(cb.dataset.sel || "").split(",").filter(Boolean);
+  if (cb.checked && tsSelected.size) {
+    const cur = tsSelCustKey([...tsSelected][0]);
+    const other = ids.filter(id => tsSelCustKey(id) !== cur);
+    if (other.length) {
+      const o0 = ordersData.find(x => String(x.order).split(' + ')[0] === [...tsSelected][0]) || {};
+      cb.checked = false;
+      return alert("⛔ مينفعش تحدد طلبات لأكتر من عميل في نفس رسالة الشراء.\nالمحدد حاليًا لـ: " + (o0.customerName || "") + "\nابعت رسالته الأول، أو دوس «مسح» وابدأ العميل التاني.");
+    }
+  }
   ids.forEach(id => cb.checked ? tsSelected.add(id) : tsSelected.delete(id));
   const card = cb.closest(".ocard"); if (card) card.classList.toggle("is-sel", cb.checked);
   tsUpdateSelBar();
@@ -1813,6 +1827,7 @@ function sendSelectedPurchase(){
   if (!tsSelected.size) return alert("علّم على الطلبات الأول ☑️");
   const byId = {}; ordersData.forEach(o => { byId[String(o.order).split(' + ')[0]] = o; });
   const picked = [...tsSelected].map(id => byId[id]).filter(Boolean);
+  if (new Set(picked.map(o => normalizePhone(o.phone) || ("#" + o.order))).size > 1) return alert("⛔ الطلبات المحددة لأكتر من عميل — دوس «مسح» وحدد عميل واحد بس.");
   const closed = picked.filter(o => tsIsClosedStatus(o.status));
   const bought = picked.filter(o => !tsIsClosedStatus(o.status) && !TS_NOT_BOUGHT.includes(String(o.status || "").trim()));
   if (closed.length) return alert("⛔ طلبات ملغية/مقفولة متحددة: " + closed.map(o => o.order).join("، ") + "\nشيل التحديد منها الأول.");
@@ -2106,7 +2121,7 @@ initAuth();
 </script>
 <div class="sel-bar" id="selBar">
   <span class="sel-n" id="selCount">0 طلب</span>
-  <button class="sel-send" onclick="sendSelectedPurchase()">🛒 إرسال المحدد للشراء — لجروب الطلبات</button>
+  <button class="sel-send" onclick="sendSelectedPurchase()">🛒 إرسال المحدد للشراء (عميل واحد) — لجروب الطلبات</button>
   <button class="sel-clear" onclick="clearSelection()">مسح</button>
 </div>
 </body>
