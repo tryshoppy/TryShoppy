@@ -1025,7 +1025,7 @@ function applyFilters(){
     const _soloSt = s => tsIsClosedStatus(s);
     const soloKeep = filtered.filter(o => _soloSt(o.status));
     filtered = filtered.filter(o => !_soloSt(o.status));
-    filtered.forEach(o=>{
+    filtered.forEach((o, idx)=>{
       // نفس العميل يتجمّع حتى لو رقمه متسجل بأرقام عربي مرة وإنجليزي مرة
       const key=normalizePhone(o.phone)||"Unknown";
       if(!groups[key]){
@@ -1049,8 +1049,14 @@ function applyFilters(){
         groups[key].order += " + " + o.order;
         if (o.lang === "en") groups[key].lang = "en";   // 🌐 أي طلب إنجليزي = العميل إنجليزي
       }
+      groups[key]._last = idx;   // آخر طلب متسجل للعميل (الصفوف بترتيب الشيت)
     });
-    filtered = Object.values(groups).concat(soloKeep);
+    /* (16/12 هيثم) ترتيب التجميع = العميل اللي سجّل آخر طلب يطلع الأول
+       (القايمة بتتقلب تحت، فبنرتب تصاعدي هنا). والمقفول (ملغي/مُسلَّم/مرتجع/
+       مفقود/Unclaimed) مايظهرش خالص في التجميع — إلا لو الموظف اختار
+       الحالة دي بالذات من فلتر الحالة. */
+    const groupedList = Object.values(groups).sort((a, b) => a._last - b._last);
+    filtered = (status && status !== "__open" && tsIsClosedStatus(status)) ? groupedList.concat(soloKeep) : groupedList;
   }
   
   let finalData = filtered.reverse();
