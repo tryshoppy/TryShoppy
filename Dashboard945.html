@@ -431,6 +431,7 @@ tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .arr-tag{display:block;background:#FEE2E2;color:#B91C1C;border:1px solid #FCA5A5;border-radius:7px;padding:2px 6px;margin-top:3px;font-size:11px;font-weight:800;white-space:nowrap}
 .arr-multi-note{background:#FFF7E3;border:1px dashed #E5C46B;border-radius:8px;padding:5px 6px;font-size:11px;font-weight:800;line-height:1.5}
+.st-row{display:flex;justify-content:space-between;gap:6px;font-size:11px;margin-top:3px;padding:2px 6px;background:#F1F5F9;border-radius:6px;white-space:nowrap}
 </style>
 <link rel="stylesheet" href="assets/staff-ui.css?v=20261124a">
 <!-- 🔑 جلسة موحّدة + إشعارات داخل الصفحة (لازم يتحمّل قبل أي سكريبت تاني) -->
@@ -1615,7 +1616,10 @@ function createRowHTML(o) {
         <td class="c-status">
             <!-- 📋 من القائمة الموحّدة في assets/app.js — وأي حالة مش فيها
                  بتفضل مختارة زي ما هي بدل ما تتحول Pending Review عند الحفظ -->
-            <select id="status-${safeOrder}" class="stsel st-${tone}">${tsStatusOptionsHtml(cur)}</select>
+            ${(Array.isArray(o.statuses) && new Set(o.statuses).size > 1)
+              ? `<div class="arr-multi-note">🔀 حالات مختلفة في التجميع — عدّل كل طلب لوحده بعد إلغاء التجميع</div>` +
+                String(o.order).split(' + ').map((id, i) => `<div class="st-row"><span dir="ltr">${tsEscapeHtml(id)}</span> <b>${tsEscapeHtml(tsStatusLabel(o.statuses[i]) || o.statuses[i] || "—")}</b></div>`).join("")
+              : `<select id="status-${safeOrder}" class="stsel st-${tone}">${tsStatusOptionsHtml(cur)}</select>`}
             ${TS_NOTE_STATUSES.indexOf(cur) !== -1 && o.statusNote ? `<div class="stnote" title="${tsEscapeHtml(o.statusNote)}">📝 ${tsEscapeHtml(o.statusNote)}</div>` : ""}
         </td>
 
@@ -1913,7 +1917,9 @@ function arrCheckD(raw) {
     return "⚠️ «" + v + "» موعد جديد مش موجود في أي طلب تاني" + (best ? " — أقرب موعد موجود: " + best + " (فرق " + Math.round(bd) + " يوم)" : "");
 }
 async function updateOrder(orderId) {
-    const newStatus = document.getElementById(`status-${orderId}`).value;
+    // صف مجمّع بحالات مختلفة → مفيش قايمة حالة (الحالة بتفضل زي ما هي في الشيت)
+    const stEl = document.getElementById(`status-${orderId}`);
+    const newStatus = stEl ? stEl.value : ((ordersData.find(o => String(o.order) === String(orderId).split(' + ')[0]) || {}).status || "");
     const newEGP = document.getElementById(`egp-${orderId}`).value;
     const newUSD = document.getElementById(`usd-${orderId}`).value;
     const newDeposit = document.getElementById(`deposit-${orderId}`).value;
