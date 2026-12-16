@@ -816,6 +816,7 @@ const arriveHref = (isGrouped && o.status === "Arrived Cairo HUB" && phone)
             <button class="ab contact full" onclick="openContact('${safeCleanOrderIdJs}')">💬 تواصل واتساب (بخصوص منتج / عام)</button>
             ${arriveHref ? `<a class="ab arrive full" style="text-align:center;text-decoration:none" href="${arriveHref}" target="_blank" rel="noopener">🚚 أبلغ بوصول الطلب إلى مصر</a>` : ''}
             ${isGrouped ? `<button class="ab pending full" onclick="sendUndeliveredSummary('${safeCleanOrderIdJs}')">📊 ملخص الطلبات التي لم تصل بعد</button>` : ''}
+            ${isGrouped ? `<button class="ab tool2 full" onclick="sendPurchaseRequest('${safeCleanOrderIdJs}')">🛒 رسالة طلب شراء (الجديد بس) — لجروب الطلبات</button>` : ''}
           </div>
           ${!isGrouped ? `<div class="acts-hint" style="margin-top:8px">🚚 الإبلاغ بالوصول و📊 الملخص يظهران عند تفعيل «👥 تجميع» — ليشملا جميع طلبات العميل مرة واحدة</div>` : ''}
         </div>
@@ -1447,6 +1448,23 @@ function generateUndeliveredSummary(o) {
     return;
   }
 
+  /* 🛡️ فحص الفلوس قبل ما الرسالة تطلع (16/12 — دفعة طلبات جديدة اتسجلت
+     على الطلب القديم، فالرسالة طلعت بمدفوع/باقي غلط قدام العميل). */
+  const overPaid = pendingItems.filter(it => (parseFloat(it.deposit) || 0) > (parseFloat(it.price) || 0) + 0.5);
+  if (overPaid.length) {
+    alert("⛔ المدفوع أكبر من سعر الطلب في:\n" + overPaid.map(it => `${it.order || "-"}: مدفوع ${it.deposit} / سعر ${it.price}`).join("\n") +
+          "\n\nصحّح عمود المدفوع في الشيت الأول — الرسالة مش هتطلع.");
+    return;
+  }
+  const hasAnyDeposit = pendingItems.some(it => (parseFloat(it.deposit) || 0) > 0);
+  const unpaidNew = pendingItems.filter(it => ["Pending Review", "Confirmed Via Try"].includes(String(it.status).trim()) && !(parseFloat(it.deposit) > 0));
+  const paidOld = pendingItems.filter(it => !["Pending Review", "Confirmed Via Try"].includes(String(it.status).trim()) && (parseFloat(it.deposit) || 0) > 0);
+  if (unpaidNew.length && paidOld.length &&
+      !confirm("⚠️ فيه طلبات جديدة مدفوعها صفر وطلبات قديمة عليها مدفوع.\nلو العميل حوّل عربون للطلبات الجديدة لازم يتسجل عليها هي (مش على القديم).\n\nالجديدة: " +
+               unpaidNew.map(it => it.order || "-").join("، ") + "\n\nمتأكد إن المدفوع متسجل صح؟ (إلغاء = صحّح الأول)")) {
+    return;
+  }
+
   // تجميع المنتجات حسب موعد الوصول
   const NO_DATE_KEY = "📌 موعد لم يتحدد بعد";
   const dateGroups = {};
@@ -1497,7 +1515,12 @@ function generateUndeliveredSummary(o) {
         specs: it.dimensions || "",
         arrivalDate: dateKey === NO_DATE_KEY ? "" : dateKey,
         status: it.status || "—",
-        hideArrival: true          // الموعد مكتوب في عنوان المجموعة فوق
+        hideArrival: true,         // الموعد مكتوب في عنوان المجموعة فوق
+        /* المدفوع والباقي على كل طلب لوحده — علشان العميل يشوف كل دفعة
+           اتسجلت على أنهي طلب، والإجمالي تحت يطلع مجموعهم بالظبط */
+        extraLines: hasAnyDeposit ? [sEn
+          ? `💵 Paid: ${(parseFloat(it.deposit) || 0).toLocaleString('en-US')} | Remaining: ${(it.price - (parseFloat(it.deposit) || 0)).toLocaleString('en-US')} EGP`
+          : `💵 المدفوع: ${(parseFloat(it.deposit) || 0).toLocaleString('en-US')} | الباقي: ${(it.price - (parseFloat(it.deposit) || 0)).toLocaleString('en-US')} ج.م`] : []
       }, sLang) + "\n";
     });
 
@@ -1529,6 +1552,60 @@ function generateUndeliveredSummary(o) {
   }
 
   tsWaOpen(phone, message);
+}
+
+/* 🛒 رسالة طلب شراء لجروب الطلبات (16/12)
+   قبل كده الموظف كان بياخد "ملخص الطلبات اللي لسه ماوصلتش" (رسالة العميل)
+   ويمسح منها الطلبات القديمة بإيده ويبعتها للجروب — فالإجماليات والمدفوع
+   كانت بتفضل شاملة القديم والرسالة متلخبطة. الرسالة دي بتتبني من الطلبات
+   اللي لسه ماتشترتش بس (Pending Review / Confirmed Via Try / Processing)،
+   وكل الأرقام محسوبة منها هي بس، وبتتنسخ — مش بتتبعت للعميل. */
+const TS_NOT_BOUGHT = ["Pending Review", "Confirmed Via Try", "Processing"];
+function sendPurchaseRequest(orderId) {
+  const order = currentViewData.find(o => String(o.order).split(' + ')[0] === orderId);
+  if (!order) return alert("حدث خطأ في جلب بيانات العميل.");
+  const key = normalizePhone(order.phone);
+  const same = key ? ordersData.filter(o => normalizePhone(o.phone) === key) : [order];
+  const items = same.filter(o => TS_NOT_BOUGHT.includes(String(o.status || "").trim()));
+  if (!items.length) return alert("مفيش طلبات جديدة لسه ماتشترتش للعميل ده (كل طلباته اتطلبت أو اتقفلت).");
+
+  const price = o => parseFloat(o.finalPrice) || 0;
+  const paid  = o => parseFloat(o.deposit) || 0;
+  const bad = items.filter(o => paid(o) > price(o) + 0.5);
+  if (bad.length) return alert("⛔ المدفوع أكبر من السعر في: " + bad.map(o => o.order).join("، ") + "\nصحّح الشيت الأول.");
+
+  const total = items.reduce((s, o) => s + price(o), 0);
+  const totalPaid = items.reduce((s, o) => s + paid(o), 0);
+  const olderCount = same.filter(o => !TS_NOT_BOUGHT.includes(String(o.status || "").trim()) && !tsIsClosedStatus(o.status)).length;
+
+  if (totalPaid === 0 && !confirm("⚠️ الطلبات الجديدة دي مدفوعها صفر.\nلو العميل حوّل عربون ليها، سجّله عليها هي في الشيت (بالمبلغ اللي في سكرين التحويل بالظبط) قبل ما تبعت للجروب.\n\nكمّل برضه؟")) return;
+
+  let msg = `🛒 *طلب شراء* — ${order.customerName || ""}\n📱 ${tsToEnDigits(order.phone || "")}\n`;
+  const byDate = {};
+  items.forEach(o => { const k = (o.arrivaldate || "").toString().trim() || "—"; (byDate[k] = byDate[k] || []).push(o); });
+  Object.keys(byDate).forEach(k => {
+    msg += `\n📅 الشحنة: ${k === "—" ? "لم يتحدد" : tsFormatArrival(k, "ar")}\n`;
+    byDate[k].forEach(o => {
+      msg += "\n" + tsWaItemBlock({
+        orderNo: o.order || "-", link: o.link || "", qty: parseInt(o.quantity) || 1,
+        lineTotal: price(o), specs: o.dimensions || "", status: o.status || "", hideArrival: true,
+        extraLines: [`💵 المدفوع: ${paid(o).toLocaleString('en-US')} | الباقي: ${(price(o) - paid(o)).toLocaleString('en-US')} ج.م`]
+      }, "ar") + "\n";
+    });
+  });
+  msg += `\n═══════════════\n🧾 عدد الطلبات الجديدة: ${items.length}` +
+         `\n💰 إجمالي الجديد: ${total.toLocaleString('en-US')} ج.م` +
+         `\n💵 المدفوع على الجديد: ${totalPaid.toLocaleString('en-US')} ج.م` +
+         `\n📌 الباقي على الجديد: ${(total - totalPaid).toLocaleString('en-US')} ج.م`;
+  if (olderCount) msg += `\nℹ️ للعميل ${olderCount} طلب قديم اتطلب قبل كده — مش في الرسالة دي ومش محسوب في الأرقام.`;
+  msg += `\n═══════════════`;
+
+  const done = () => alert("✅ رسالة طلب الشراء اتنسخت — الصقها في جروب الطلبات.\n(دي للجروب مش للعميل — للعميل استخدم 📊 الملخص)");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(msg).then(done).catch(() => prompt("انسخ الرسالة:", msg));
+  } else {
+    prompt("انسخ الرسالة:", msg);
+  }
 }
 
 // ==========================================
