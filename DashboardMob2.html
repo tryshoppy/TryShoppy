@@ -273,6 +273,19 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .hdr .ts-home-link{padding:0 11px}
 /* رقم العميل: مساحة لمس أكبر للاتصال (كانت 21px ارتفاع) */
 a[href^="tel:"]{display:inline-block;padding:9px 0;min-height:40px}
+/* ☑️ (16/12) وضع التحديد للشراء */
+#selToggle.on{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+.sel-box{display:none;align-items:center;gap:6px;margin-bottom:6px;font-weight:800;font-size:13px;color:var(--navy);cursor:pointer}
+.sel-box input{width:24px;height:24px;accent-color:var(--navy);margin:0}
+body.sel-mode .sel-box{display:flex}
+body.sel-mode .ocard.is-sel{box-shadow:0 0 0 3px var(--gold),0 3px 10px rgba(15,27,51,.18)}
+.sel-bar{display:none;position:fixed;left:10px;right:10px;bottom:10px;z-index:60;background:var(--navy);color:#fff;border-radius:14px;padding:10px;box-shadow:0 6px 20px rgba(15,27,51,.35);gap:8px;align-items:center}
+body.sel-mode .sel-bar{display:flex}
+body.sel-mode #cardsContainer{padding-bottom:90px}
+.sel-bar .sel-n{font-weight:900;font-size:13px;white-space:nowrap;padding:0 4px}
+.sel-bar button{border:0;border-radius:11px;min-height:44px;font-weight:900;font-size:13px;cursor:pointer}
+.sel-bar .sel-send{flex:1;background:var(--gold);color:var(--navy)}
+.sel-bar .sel-clear{background:#fff;color:var(--navy);padding:0 12px}
 /* 🟢 زرار "المفتوحة فقط / كل الطلبات" — سطر كامل ثابت تحت الفلاتر والتجميع */
 .tools{flex-wrap:wrap}
 .tool.tool-open{flex:1 1 100%;min-height:46px;font-size:14px;background:#fff;color:var(--navy);border-color:var(--navy);box-shadow:0 3px 10px rgba(15,27,51,.12)}
@@ -347,6 +360,8 @@ a[href^="tel:"]{display:inline-block;padding:9px 0;min-height:40px}
   <div class="tools">
     <button class="tool" id="filterToggle" onclick="toggleFilters()">⚙️ الفلاتر <span class="n" id="fCount" style="display:none">0</span></button>
     <button class="tool" id="groupToggle" onclick="toggleGrouping()">👥 تجميع</button>
+    <!-- ☑️ (16/12 هيثم) تحديد طلبات من أكتر من عميل وإرسالها في رسالة واحدة لجروب الطلبات للشراء -->
+    <button class="tool" id="selToggle" onclick="toggleSelectMode()">☑️ تحديد للشراء</button>
     <!-- 🟢 زرار ثابت مع الفلاتر والتجميع: يبدّل بين "المفتوحة فقط" و"كل الطلبات" (طلب هيثم 24/11) -->
     <button class="tool tool-open" id="openToggle" onclick="toggleOpenOnly()"></button>
   </div>
@@ -780,9 +795,14 @@ const arriveLabel = notArrivedCount
     const dateTxt = tsFormatSheetDate(o.date) || '—';   // كان بيظهر ISO خام: 2026-09-01T21:00:00.000Z
 
     htmlString += `
-    <article class="ocard ${isGrouped ? 'grouped' : ''}">
+    <article class="ocard ${isGrouped ? 'grouped' : ''} ${((isGrouped && o.items && o.items.length) ? o.items.map(it => String(it.order||"").split(' + ')[0]) : [cleanOrderId]).every(id => tsSelected.has(id)) ? 'is-sel' : ''}">
       <div class="oc-top">
         <div class="oc-id">
+          ${(() => {
+            const ids = (isGrouped && o.items && o.items.length) ? o.items.map(it => String(it.order||"").split(' + ')[0]) : [cleanOrderId];
+            const on = ids.length && ids.every(id => tsSelected.has(id));
+            return `<label class="sel-box" onclick="event.stopPropagation()"><input type="checkbox" data-sel="${tsEscapeHtml(ids.join(','))}" ${on ? 'checked' : ''} onchange="tsToggleSel(this)"> تحديد${ids.length > 1 ? ' (' + ids.length + ')' : ''}</label>`;
+          })()}
           ${(isGrouped && o.items && o.items.length > 1)
             ? `<b>👥 ${o.items.length} طلبات</b><div class="oid-list" dir="ltr">${o.items.map(it => tsEscapeHtml(it.order || "")).join(" · ")}</div>`
             : `<b>${safeOrderId}</b>`}
@@ -1694,6 +1714,60 @@ function generateUndeliveredSummary(o) {
    اللي لسه ماتشترتش بس (Pending Review / Confirmed Via Try / Processing)،
    وكل الأرقام محسوبة منها هي بس، وبتتنسخ — مش بتتبعت للعميل. */
 const TS_NOT_BOUGHT = ["Pending Review", "Confirmed Via Try", "Processing"];
+/* 🛒 بناء رسالة طلب الشراء — مشتركة بين زرار الكارت (عميل واحد) والتحديد (أكتر من عميل) */
+function tsPurchaseMsg(items, legacy){
+  const price = o => parseFloat(o.finalPrice) || 0;
+  const paid  = o => parseFloat(o.deposit) || 0;
+  const byCust = {};
+  items.forEach(o => { const k = normalizePhone(o.phone) || ("#" + o.order); (byCust[k] = byCust[k] || []).push(o); });
+  const custKeys = Object.keys(byCust);
+  let msg = "";
+  custKeys.forEach((ck, ci) => {
+    const list = byCust[ck], first = list[0];
+    if (ci) msg += `\n━━━━━━━━━━━━━━━\n`;
+    msg += `🛒 *طلب شراء* — ${first.customerName || ""}\n📱 ${tsToEnDigits(first.phone || "")}\n`;
+    const byDate = {};
+    list.forEach(o => { const k = (o.arrivaldate || "").toString().trim() || "—"; (byDate[k] = byDate[k] || []).push(o); });
+    Object.keys(byDate).forEach(k => {
+      msg += `\n📅 الشحنة: ${k === "—" ? "لم يتحدد" : tsFormatArrival(k, "ar")}\n`;
+      byDate[k].forEach(o => {
+        msg += "\n" + tsWaItemBlock({
+          orderNo: o.order || "-", link: o.link || "", qty: parseInt(o.quantity) || 1,
+          lineTotal: price(o), specs: o.dimensions || "", status: o.status || "", hideArrival: true,
+          extraLines: [`💵 المدفوع: ${paid(o).toLocaleString('en-US')} | الباقي: ${(price(o) - paid(o)).toLocaleString('en-US')} ج.م`]
+        }, "ar") + "\n";
+      });
+    });
+    if (custKeys.length > 1) {
+      const t = list.reduce((s, o) => s + price(o), 0), p = list.reduce((s, o) => s + paid(o), 0);
+      msg += `\n🧾 ${list.length} طلب — الإجمالي ${t.toLocaleString('en-US')} | المدفوع ${p.toLocaleString('en-US')} | الباقي ${(t - p).toLocaleString('en-US')} ج.م\n`;
+    }
+  });
+  const total = items.reduce((s, o) => s + price(o), 0);
+  const totalPaid = items.reduce((s, o) => s + paid(o), 0);
+  const nw = legacy ? "الجديدة" : "", on = legacy ? " على الجديد" : "";
+  msg += `\n═══════════════\n🧾 عدد الطلبات${nw ? " " + nw : ""}: ${items.length}` + (custKeys.length > 1 ? ` — ${custKeys.length} عملاء` : "") +
+         `\n💰 ${legacy ? "إجمالي الجديد" : "الإجمالي"}: ${total.toLocaleString('en-US')} ج.م` +
+         `\n💵 المدفوع${on}: ${totalPaid.toLocaleString('en-US')} ج.م` +
+         `\n📌 الباقي${on}: ${(total - totalPaid).toLocaleString('en-US')} ج.م`;
+  return { msg, total, totalPaid };
+}
+function tsCheckPurchaseItems(items){
+  const price = o => parseFloat(o.finalPrice) || 0;
+  const paid  = o => parseFloat(o.deposit) || 0;
+  const bad = items.filter(o => paid(o) > price(o) + 0.5);
+  if (bad.length) { alert("⛔ المدفوع أكبر من السعر في: " + bad.map(o => o.order).join("، ") + "\nصحّح الشيت الأول."); return false; }
+  const zero = items.filter(o => paid(o) === 0);
+  if (zero.length && !confirm("⚠️ طلبات مدفوعها صفر: " + zero.map(o => o.order).join("، ") + "\nلو العميل حوّل عربون ليها، سجّله عليها هي في الشيت (بالمبلغ اللي في سكرين التحويل بالظبط) قبل ما تبعت للجروب.\n\nكمّل برضه؟")) return false;
+  return true;
+}
+function tsCopyPurchase(msg, after){
+  const done = () => { alert("✅ رسالة طلب الشراء اتنسخت — الصقها في جروب الطلبات.\n(دي للجروب مش للعميل — للعميل استخدم 📊 الملخص)\n⚠️ ماتشيلش طلبات من الرسالة بإيدك — لو عايز تغيّر، اعمل الرسالة من جديد"); if (after) after(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(msg).then(done).catch(() => { prompt("انسخ الرسالة:", msg); if (after) after(); });
+  } else { prompt("انسخ الرسالة:", msg); if (after) after(); }
+}
+
 function sendPurchaseRequest(orderId) {
   const order = currentViewData.find(o => String(o.order).split(' + ')[0] === orderId);
   if (!order) return alert("حدث خطأ في جلب بيانات العميل.");
@@ -1701,44 +1775,53 @@ function sendPurchaseRequest(orderId) {
   const same = key ? ordersData.filter(o => normalizePhone(o.phone) === key) : [order];
   const items = same.filter(o => TS_NOT_BOUGHT.includes(String(o.status || "").trim()));
   if (!items.length) return alert("مفيش طلبات جديدة لسه ماتشترتش للعميل ده (كل طلباته اتطلبت أو اتقفلت).");
-
-  const price = o => parseFloat(o.finalPrice) || 0;
-  const paid  = o => parseFloat(o.deposit) || 0;
-  const bad = items.filter(o => paid(o) > price(o) + 0.5);
-  if (bad.length) return alert("⛔ المدفوع أكبر من السعر في: " + bad.map(o => o.order).join("، ") + "\nصحّح الشيت الأول.");
-
-  const total = items.reduce((s, o) => s + price(o), 0);
-  const totalPaid = items.reduce((s, o) => s + paid(o), 0);
+  if (!tsCheckPurchaseItems(items)) return;
+  let { msg } = tsPurchaseMsg(items, true);
   const olderCount = same.filter(o => !TS_NOT_BOUGHT.includes(String(o.status || "").trim()) && !tsIsClosedStatus(o.status)).length;
-
-  if (totalPaid === 0 && !confirm("⚠️ الطلبات الجديدة دي مدفوعها صفر.\nلو العميل حوّل عربون ليها، سجّله عليها هي في الشيت (بالمبلغ اللي في سكرين التحويل بالظبط) قبل ما تبعت للجروب.\n\nكمّل برضه؟")) return;
-
-  let msg = `🛒 *طلب شراء* — ${order.customerName || ""}\n📱 ${tsToEnDigits(order.phone || "")}\n`;
-  const byDate = {};
-  items.forEach(o => { const k = (o.arrivaldate || "").toString().trim() || "—"; (byDate[k] = byDate[k] || []).push(o); });
-  Object.keys(byDate).forEach(k => {
-    msg += `\n📅 الشحنة: ${k === "—" ? "لم يتحدد" : tsFormatArrival(k, "ar")}\n`;
-    byDate[k].forEach(o => {
-      msg += "\n" + tsWaItemBlock({
-        orderNo: o.order || "-", link: o.link || "", qty: parseInt(o.quantity) || 1,
-        lineTotal: price(o), specs: o.dimensions || "", status: o.status || "", hideArrival: true,
-        extraLines: [`💵 المدفوع: ${paid(o).toLocaleString('en-US')} | الباقي: ${(price(o) - paid(o)).toLocaleString('en-US')} ج.م`]
-      }, "ar") + "\n";
-    });
-  });
-  msg += `\n═══════════════\n🧾 عدد الطلبات الجديدة: ${items.length}` +
-         `\n💰 إجمالي الجديد: ${total.toLocaleString('en-US')} ج.م` +
-         `\n💵 المدفوع على الجديد: ${totalPaid.toLocaleString('en-US')} ج.م` +
-         `\n📌 الباقي على الجديد: ${(total - totalPaid).toLocaleString('en-US')} ج.م`;
   if (olderCount) msg += `\nℹ️ للعميل ${olderCount} طلب قديم اتطلب قبل كده — مش في الرسالة دي ومش محسوب في الأرقام.`;
   msg += `\n═══════════════`;
+  tsCopyPurchase(msg);
+}
 
-  const done = () => alert("✅ رسالة طلب الشراء اتنسخت — الصقها في جروب الطلبات.\n(دي للجروب مش للعميل — للعميل استخدم 📊 الملخص)");
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(msg).then(done).catch(() => prompt("انسخ الرسالة:", msg));
-  } else {
-    prompt("انسخ الرسالة:", msg);
-  }
+/* ☑️ (16/12 هيثم) وضع التحديد: يعلّم طلبات من أي عملاء ويبعتهم رسالة واحدة لجروب الطلبات */
+let tsSelectMode = false;
+const tsSelected = new Set();
+function toggleSelectMode(){
+  tsSelectMode = !tsSelectMode;
+  document.body.classList.toggle("sel-mode", tsSelectMode);
+  const btn = document.getElementById("selToggle");
+  if (btn) { btn.classList.toggle("on", tsSelectMode); btn.textContent = tsSelectMode ? "☑️ إنهاء التحديد" : "☑️ تحديد للشراء"; }
+  tsUpdateSelBar();
+}
+function tsToggleSel(cb){
+  const ids = String(cb.dataset.sel || "").split(",").filter(Boolean);
+  ids.forEach(id => cb.checked ? tsSelected.add(id) : tsSelected.delete(id));
+  const card = cb.closest(".ocard"); if (card) card.classList.toggle("is-sel", cb.checked);
+  tsUpdateSelBar();
+}
+function tsUpdateSelBar(){
+  const el = document.getElementById("selCount");
+  if (el) el.textContent = tsSelected.size + " طلب";
+}
+function clearSelection(){
+  tsSelected.clear();
+  document.querySelectorAll('.sel-box input').forEach(cb => { cb.checked = false; });
+  document.querySelectorAll('.ocard.is-sel').forEach(c => c.classList.remove('is-sel'));
+  tsUpdateSelBar();
+}
+function sendSelectedPurchase(){
+  if (!tsSelected.size) return alert("علّم على الطلبات الأول ☑️");
+  const byId = {}; ordersData.forEach(o => { byId[String(o.order).split(' + ')[0]] = o; });
+  const picked = [...tsSelected].map(id => byId[id]).filter(Boolean);
+  const closed = picked.filter(o => tsIsClosedStatus(o.status));
+  const bought = picked.filter(o => !tsIsClosedStatus(o.status) && !TS_NOT_BOUGHT.includes(String(o.status || "").trim()));
+  if (closed.length) return alert("⛔ طلبات ملغية/مقفولة متحددة: " + closed.map(o => o.order).join("، ") + "\nشيل التحديد منها الأول.");
+  if (bought.length && !confirm("⚠️ الطلبات دي اتطلبت قبل كده (حالتها مش جديدة): " + bought.map(o => o.order + " (" + (tsStatusLabel(o.status) || o.status) + ")").join("، ") + "\n\nتبعتها للشراء تاني برضه؟")) return;
+  if (!tsCheckPurchaseItems(picked)) return;
+  const { msg } = tsPurchaseMsg(picked);
+  tsCopyPurchase(msg + `\n═══════════════`, () => {
+    if (confirm("تمسح التحديد؟")) clearSelection();
+  });
 }
 
 // ==========================================
@@ -2021,5 +2104,10 @@ function initAuth() {
 }
 initAuth();
 </script>
+<div class="sel-bar" id="selBar">
+  <span class="sel-n" id="selCount">0 طلب</span>
+  <button class="sel-send" onclick="sendSelectedPurchase()">🛒 إرسال المحدد للشراء — لجروب الطلبات</button>
+  <button class="sel-clear" onclick="clearSelection()">مسح</button>
+</div>
 </body>
 </html>
