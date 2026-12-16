@@ -1382,9 +1382,9 @@ function generateInvoice(order){
   const rows = items.map((it, i) => {
     const qty = parseInt(it.qty) || 1, line = parseFloat(it.price) || 0;
     sub += line; ship += parseFloat(it.shipping) || 0; paid += parseFloat(it.deposit) || 0;
-    /* (16/12 هيثم) اسم المنتج من الملاحظات — ولو مش موجود: "Personal imported item"
+    /* (16/12 هيثم) اسم المنتج من الملاحظات — ولو مش موجود: "Personal special item"
        (مش الفئة) — واللينك يفضل صغير تحت الاسم */
-    const name = productNameOf(it.dimensions, "") || "Personal imported item";
+    const name = productNameOf(it.dimensions, "") || "Personal special item";
     return `<tr><td class="n">${i + 1}</td>
       <td class="p"><b>${tsEscapeHtml(name)}</b>
         <div class="sub"><span dir="ltr">${tsEscapeHtml(it.order || "")}</span>${it.link ? ` · <a href="${tsSafeHref(it.link)}" target="_blank" rel="noopener noreferrer">${L("رابط المنتج", "Product link")}</a>` : ""}</div></td>
