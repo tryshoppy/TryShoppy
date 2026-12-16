@@ -1415,6 +1415,27 @@ function openInvoice(orderId) {
    والمطلوب، وزرار طباعة / حفظ PDF. بلغة العميل (عمود lang).
    البيانات الثابتة (العنوان والتليفون وجملة "Personal imported items")
    زي ما كانت بالظبط. */
+/* 🧾 (16/12) الفاتورة بتتفتح جوه نفس الصفحة (طبقة فوق الداشبورد) بدل تاب
+   منفصل من blob — في الآيفون window.print() جوه تاب الـ blob مكانش بيعمل
+   أي حاجة، فزرار "طباعة / حفظ PDF" كان ميت. هنا الطباعة بتطبع الفاتورة بس
+   (CSS الطباعة بيخفي الداشبورد)، ومن شاشة الطباعة في الآيفون: حفظ في الملفات
+   أو مشاركة كـ PDF. Shadow DOM علشان ستايل الفاتورة مايبوظش الداشبورد. */
+function tsShowInvoice(html){
+  const style = (html.match(/<style>([\s\S]*?)<\/style>/) || [, ""])[1].replace(/\bbody\{/g, ".pg{");
+  const body  = (html.match(/<body>([\s\S]*?)<\/body>/) || [, ""])[1];
+  const dir   = (html.match(/<html dir="(\w+)"/) || [, "rtl"])[1];
+  const old = document.getElementById("invHost"); if (old) old.remove();
+  if (!document.getElementById("invPrintCss")) {
+    const st = document.createElement("style"); st.id = "invPrintCss";
+    st.textContent = "#invHost{position:fixed;inset:0;z-index:99999;overflow:auto;background:#EEF1F7}" +
+      "@media print{html,body{background:#fff!important}body>*:not(#invHost){display:none!important}#invHost{position:static;overflow:visible;background:#fff}}";
+    document.head.appendChild(st);
+  }
+  const host = document.createElement("div"); host.id = "invHost";
+  host.attachShadow({ mode: "open" }).innerHTML = "<style>" + style + "</style><div class='pg' dir='" + dir + "'>" + body + "</div>";
+  document.body.appendChild(host);
+}
+
 function generateInvoice(order){
   const en = tsWaLang(order.lang) === "en";
   const L = (ar, e) => en ? e : ar;
@@ -1440,7 +1461,7 @@ function generateInvoice(order){
   const invNo = "INV-" + String(order.order || "").split(" + ")[0];
   const today = new Date().toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
 
-  tsOpenHtmlDoc(`<!DOCTYPE html>
+  tsShowInvoice(`<!DOCTYPE html>
 <html dir="${en ? "ltr" : "rtl"}" lang="${en ? "en" : "ar"}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${invNo}</title>
 <style>
@@ -1453,7 +1474,7 @@ function generateInvoice(order){
   .meta b{color:#F9C22E;font-size:15px}
   .body{padding:22px 24px}
   .cust{background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.9;margin-bottom:18px}
-  .cust .h{font-size:11px;font-weight:900;color:#94A3B8;letter-spacing:.04em}
+  .cust .h{font-size:11px;font-weight:900;color:#94A3B8}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th{background:#F1F5F9;color:#475569;font-size:11.5px;padding:9px 8px;text-align:start;border-bottom:2px solid #E2E8F0}
   td{padding:11px 8px;border-bottom:1px solid #EEF1F6;vertical-align:top}
@@ -1464,9 +1485,10 @@ function generateInvoice(order){
   .note{margin-top:20px;font-size:11.5px;color:#64748B;text-align:center;line-height:1.7}
   .bar{max-width:760px;margin:0 auto 12px;display:flex;gap:8px;justify-content:center}
   .bar button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:900;cursor:pointer;background:#F9C22E;color:#2D3250}
+  .bar button.sec{background:#fff;border:1px solid #CBD5E1}
   @media print{body{background:#fff;padding:0}.bar{display:none}.inv{box-shadow:none;border-radius:0}}
 </style></head><body>
-<div class="bar"><button onclick="window.print()">🖨️ ${L("طباعة / حفظ PDF", "Print / Save PDF")}</button></div>
+<div class="bar"><button onclick="window.print()">🖨️ ${L("طباعة / حفظ PDF", "Print / Save PDF")}</button> <button class="sec" onclick="document.getElementById('invHost').remove()">✕ ${L("إغلاق", "Close")}</button></div>
 <div class="inv">
   <div class="top">
     <div><div class="brand">TRY SHOPPY</div><small>Zahraa Maadi Cairo Egypt<br><span dir="ltr">201094112666</span></small></div>
@@ -1487,7 +1509,7 @@ function generateInvoice(order){
       ${paid > 0 ? `<div><span>${L("المدفوع مقدمًا", "Paid in advance")}</span><b dir="ltr">− ${money(paid)}</b></div>` : ""}
       <div class="due"><span>${L("المطلوب", "Amount due")}</span><span dir="ltr">${money(due)}</span></div>
     </div>
-    <div class="note">Total for personal imported items: <b dir="ltr">${money(sub)}</b><br>${L("شكرًا لتعاملك مع Try Shoppy 🌟", "Thank you for shopping with Try Shoppy 🌟")}</div>
+    <div class="note"><div dir="ltr">Total for personal imported items: <b>${Math.round(sub).toLocaleString("en-US")} EGP</b></div><div>${L("شكرًا لتعاملك مع", "Thank you for shopping with")} <span dir="ltr">Try Shoppy</span> 🌟</div></div>
   </div>
 </div>
 </body></html>`);
