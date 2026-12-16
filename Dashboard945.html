@@ -1604,7 +1604,8 @@ function createRowHTML(o) {
 
         <td class="c-usd"><input type="number" id="usd-${safeOrder}" class="inp usd" value="${parseFloat(o.usd || 0).toFixed(2)}"></td>
 
-        <td class="c-arr"><input type="text" id="arrival-${safeOrder}" class="inp" list="arrSuggest" value="${safeArrival}" placeholder="أدخل أو اختر موعد الوصول"></td>
+        <td class="c-arr"><input type="text" id="arrival-${safeOrder}" class="inp" list="arrSuggest" value="${safeArrival}" placeholder="أدخل أو اختر موعد الوصول"
+               oninput="this.title = arrCheckD(this.value); this.style.outline = this.title ? '2px solid #F59E0B' : ''"></td>
 
         <td class="c-status">
             <!-- 📋 من القائمة الموحّدة في assets/app.js — وأي حالة مش فيها
@@ -1738,7 +1739,9 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
         // ❌ الطلب الملغي مايدخلش في إجمالي العميل المُجمّع (كان بيزوّد مبلغ
         // التحصيل على البوليصة) — بيفضل صف لوحده
         // 📭 وكمان Unclaimed — العميل ماستلمش، فمايتجمعش مع طلباته التانية
-        const _soloSt = s => { s = String(s||"").trim(); return s==="Canceled" || s==="Unclaimed"; };
+        // (16/12) كل الحالات المقفولة (مُسلَّم/مرتجع/مفقود كمان) بتفضل صف لوحدها —
+        // المُسلَّم كان بيدخل في مبلغ التحصيل على البوليصة المجمّعة
+        const _soloSt = s => tsIsClosedStatus(s);
         const canceledKeep = filtered.filter(o=>!o.isRama && _soloSt(o.status));
         filtered = filtered.filter(o=>!o.isRama && !_soloSt(o.status));
         filtered.forEach(o => {
@@ -1755,7 +1758,8 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
                     finalPrice: parseFloat(o.finalPrice || 0), 
                     deposit: parseFloat(o.deposit || 0),
                     usd: parseFloat(o.usd || 0),
-                    costEgp: o.costEgp
+                    costEgp: o.costEgp,
+                    statuses: [String(o.status || "").trim()]
                 };
             } else {
                 groups[key].order.push(o.order);
@@ -1766,6 +1770,7 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
                 groups[key].deposit += parseFloat(o.deposit || 0);
                 groups[key].usd += parseFloat(o.usd || 0);
                 groups[key].costEgp += o.costEgp;
+                groups[key].statuses.push(String(o.status || "").trim());
             }
         });
         filtered = Object.values(groups).map(g => ({ ...g, order: g.order.join(' + ') })).concat(canceledKeep, ramaKeep);
@@ -1883,6 +1888,18 @@ function toggleGrouping() {
     applyFilters(); 
 }
 
+function arrCheckD(raw) {
+    const v = tsNormArrival(raw);
+    if (!v) return "";
+    const p = tsParseArrival(v);
+    if (!p || !(p.m >= 0 && p.m < 12 && p.d >= 1 && p.d <= 31 && p.y > 2000))
+        return "⚠️ الموعد «" + v + "» مش مفهوم كتاريخ — الصيغة المعتادة زي O-22DEC2026";
+    const known = [...new Set(ordersData.map(o => tsNormArrival(o.arrivaldate)).filter(Boolean))];
+    if (known.indexOf(v) !== -1) return "";
+    const t = Date.UTC(p.y, p.m, p.d); let best = "", bd = Infinity;
+    known.forEach(k => { const q = tsParseArrival(k); if (!q) return; const d = Math.abs(Date.UTC(q.y, q.m, q.d) - t) / 864e5; if (d < bd) { bd = d; best = k; } });
+    return "⚠️ «" + v + "» موعد جديد مش موجود في أي طلب تاني" + (best ? " — أقرب موعد موجود: " + best + " (فرق " + Math.round(bd) + " يوم)" : "");
+}
 async function updateOrder(orderId) {
     const newStatus = document.getElementById(`status-${orderId}`).value;
     const newEGP = document.getElementById(`egp-${orderId}`).value;
@@ -1895,6 +1912,24 @@ async function updateOrder(orderId) {
     // كله في tsSaveOrderEdit (assets/app.js). قبل كده كل حفظ كان بيبعت كل
     // الخانات، فكان ممكن يرجّع عربون المندوب لقيمته القديمة.
     const cur = ordersData.find(o => String(o.order) === String(orderId).split(' + ')[0]) || {};
+
+    // 📅 (16/12) موعد الوصول نص حر — تحذير لو مش مفهوم أو مش موجود في أي طلب تاني
+    if (tsNormArrival(newArrival) !== tsNormArrival(cur.arrivaldate)) {
+        const aw = arrCheckD(newArrival);
+        if (aw && !confirm(aw + "\n\nمتأكد من الموعد ده؟")) return;
+    }
+    // 💰 (16/12) زيادة المدفوع على طلب قديم والعميل عنده طلبات جديدة مدفوعها صفر
+    const NEW_ST = ["Pending Review", "Confirmed Via Try"];
+    const oldDep = parseFloat(cur.deposit) || 0, newDep = parseFloat(newDeposit) || 0;
+    if (newDep > oldDep + 0.5 && NEW_ST.indexOf(String(cur.status || "").trim()) === -1) {
+        const k = normPhoneD(cur.phone);
+        const unpaidNew = k ? ordersData.filter(o => o.order !== cur.order && normPhoneD(o.phone) === k &&
+                            NEW_ST.indexOf(String(o.status || "").trim()) !== -1 && !(parseFloat(o.deposit) > 0)) : [];
+        if (unpaidNew.length && !confirm("⚠️ بتزوّد المدفوع على طلب قديم (" + (tsStatusLabel(cur.status) || cur.status) + ")، والعميل عنده طلبات جديدة مدفوعها صفر:\n" +
+            unpaidNew.map(o => o.order + " — " + (parseFloat(o.finalPrice) || 0).toLocaleString('en-US') + " ج.م").join("\n") +
+            "\n\nلو التحويل للطلبات الجديدة، سجّله عليها هي (بالمبلغ اللي في سكرين التحويل).\nمتأكد إن الدفعة دي للطلب ده؟")) return;
+    }
+
     await tsSaveOrderEdit({
         orderId, cur,
         wanted: { status: newStatus, finalPrice: newEGP, usd: newUSD, deposit: newDeposit, arrivaldate: newArrival },
@@ -2081,10 +2116,20 @@ function printLabel(phone, orderId) {
     if (TS_NO_LABEL_STATUSES.indexOf(String(toPrint.status || "").trim()) !== -1)
         return alert("⛔ الطلب " + id + " حالته " + toPrint.status + " — مفيش بوليصة للطلبات الملغية أو المرتجعة أو المفقودة.");
 
+    const nr = notReadyStatusesD(toPrint);
+    if (nr.length && !confirm("⚠️ البوليصة دي مجمّعة وفيها طلبات لسه ما وصلتش مخزن القاهرة (" + nr.join("، ") +
+        ").\nمبلغ التحصيل عليها هيشمل الطلبات دي كمان.\n\nالأفضل تلغي التجميع وتطبع الواصل بس. تطبع برضه؟")) return;
+
     tsOpenHtmlDoc(`<!DOCTYPE html>
         <html dir="rtl" lang="ar">
         <head><meta charset="UTF-8">${getLabelStyles()}</head>
         <body>${generateLabelHTML(toPrint)}${getBarcodeScript()}</body></html>`);
+}
+/* (16/12) حالات الطلبات جوه صف مجمّع اللي لسه مش جاهزة للتسليم */
+const TS_READY_D = ["Arrived Cairo HUB", "Shipped To You"];
+function notReadyStatusesD(row) {
+    if (!row || !Array.isArray(row.statuses)) return [];
+    return [...new Set(row.statuses.filter(s => TS_READY_D.indexOf(s) === -1))].map(s => tsStatusLabel(s) || s);
 }
 
 function printAllDisplayed() {
@@ -2096,6 +2141,10 @@ function printAllDisplayed() {
     const skipped = all.length - items.length;
     if (!items.length) return alert("لا توجد بوالص للطباعة في الفلتر الحالي." + (skipped ? "\n(" + skipped + " طلب ملغي/مرتجع/مفقود اتشال)" : ""));
     if (skipped) tsToast("ℹ️ اتشال " + skipped + " طلب ملغي/مرتجع/مفقود من الطباعة");
+    const mixed = items.filter(it => notReadyStatusesD(it).length);
+    if (mixed.length && !confirm("⚠️ " + mixed.length + " بوليصة مجمّعة فيها طلبات لسه ما وصلتش مخزن القاهرة:\n" +
+        mixed.slice(0, 8).map(it => "• " + (it.customerName || "") + " — " + notReadyStatusesD(it).join("، ")).join("\n") +
+        "\n\nمبلغ التحصيل عليها هيشمل الطلبات دي. تطبع برضه؟")) return;
     let allHTML = '';
     items.forEach(item => { allHTML += generateLabelHTML(item, true); });
     tsOpenHtmlDoc(`<!DOCTYPE html>
