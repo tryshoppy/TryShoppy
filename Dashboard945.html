@@ -429,6 +429,8 @@ tbody td.c-act{background:var(--panel);box-shadow:inset -1px 0 0 var(--line-2)}
 .rtag{font-size:11px;letter-spacing:0}
 tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.arr-tag{display:block;background:#FEE2E2;color:#B91C1C;border:1px solid #FCA5A5;border-radius:7px;padding:2px 6px;margin-top:3px;font-size:11px;font-weight:800;white-space:nowrap}
+.arr-multi-note{background:#FFF7E3;border:1px dashed #E5C46B;border-radius:8px;padding:5px 6px;font-size:11px;font-weight:800;line-height:1.5}
 </style>
 <link rel="stylesheet" href="assets/staff-ui.css?v=20261124a">
 <!-- 🔑 جلسة موحّدة + إشعارات داخل الصفحة (لازم يتحمّل قبل أي سكريبت تاني) -->
@@ -1604,8 +1606,11 @@ function createRowHTML(o) {
 
         <td class="c-usd"><input type="number" id="usd-${safeOrder}" class="inp usd" value="${parseFloat(o.usd || 0).toFixed(2)}"></td>
 
-        <td class="c-arr"><input type="text" id="arrival-${safeOrder}" class="inp" list="arrSuggest" value="${safeArrival}" placeholder="أدخل أو اختر موعد الوصول"
-               oninput="this.title = arrCheckD(this.value); this.style.outline = this.title ? '2px solid #F59E0B' : ''"></td>
+        <td class="c-arr">${(Array.isArray(o.arrivals) && new Set(o.arrivals.map(a => a.arr || "—")).size > 1)
+            ? `<div class="arr-multi-note">📅 تجميع لكل مواعيد الوصول المفتوحة للعميل</div>` +
+              o.arrivals.map(a => `<div class="arr-tag"><span dir="ltr">${tsEscapeHtml(a.order)}</span> 🚚 ${tsEscapeHtml(a.arr ? tsFormatArrival(a.arr, "ar") : "لم يتحدد")}</div>`).join("")
+            : `<input type="text" id="arrival-${safeOrder}" class="inp" list="arrSuggest" value="${safeArrival}" placeholder="أدخل أو اختر موعد الوصول"
+               oninput="this.title = arrCheckD(this.value); this.style.outline = this.title ? '2px solid #F59E0B' : ''">`}</td>
 
         <td class="c-status">
             <!-- 📋 من القائمة الموحّدة في assets/app.js — وأي حالة مش فيها
@@ -1760,6 +1765,7 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
                     usd: parseFloat(o.usd || 0),
                     costEgp: o.costEgp,
                     statuses: [String(o.status || "").trim()],
+                    arrivals: [{ order: o.order, arr: tsNormArrival(o.arrivaldate) }],
                     _newest: idx   // القايمة متقلوبة → أول ظهور = أحدث طلب للعميل
                 };
             } else {
@@ -1772,6 +1778,7 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
                 groups[key].usd += parseFloat(o.usd || 0);
                 groups[key].costEgp += o.costEgp;
                 groups[key].statuses.push(String(o.status || "").trim());
+                groups[key].arrivals.push({ order: o.order, arr: tsNormArrival(o.arrivaldate) });
             }
         });
         /* (16/12 هيثم) الترتيب = العميل صاحب أحدث طلب الأول. والمقفول مايظهرش في التجميع خالص — إلا
@@ -1910,7 +1917,9 @@ async function updateOrder(orderId) {
     const newEGP = document.getElementById(`egp-${orderId}`).value;
     const newUSD = document.getElementById(`usd-${orderId}`).value;
     const newDeposit = document.getElementById(`deposit-${orderId}`).value;
-       const newArrival = document.getElementById(`arrival-${orderId}`).value;
+    // مجموعة فيها كذا موعد → مفيش خانة موعد (الموعد بيفضل زي ما هو في الشيت)
+    const arrEl = document.getElementById(`arrival-${orderId}`);
+    const newArrival = arrEl ? arrEl.value : ((ordersData.find(o => String(o.order) === String(orderId).split(' + ')[0]) || {}).arrivaldate || "");
 
     // 🛡️ الخانات اللي اتغيرت بس + التأكيدات (تسليم وفيه فلوس مطلوبة، رجوع
     // لورا، عربون أكبر من الإجمالي) + سبب On Hold/Lost + التأكد بعد الحفظ —
