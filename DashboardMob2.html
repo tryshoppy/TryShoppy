@@ -303,6 +303,12 @@ a[href^="tel:"]{display:inline-block;padding:9px 0;min-height:40px}
 .item-box .link-btn.has-qty{flex-wrap:wrap;row-gap:8px}
 .item-box .pair{order:3;flex-basis:100%;display:flex;gap:6px;justify-content:flex-start}
 .item-box .pair .arr-tag{margin-inline:0}
+/* (16/12) عنوان الكارت المجمّع: عدد الطلبات + أرقامها بخط صغير بيلف — كان رقم طويل واحد بيتكسر عمودي */
+.ocard.grouped .oc-top{flex-wrap:wrap}
+.ocard.grouped .oc-id{flex:1 1 100%}
+.ocard.grouped .oc-tags{flex:1 1 100%;align-items:flex-start;margin-top:8px}
+.oid-list{font-family:var(--fm);font-size:11px;line-height:1.7;color:#DBE5FF;word-break:normal;overflow-wrap:anywhere;margin-top:4px;text-align:right}
+.ocard.grouped .oc-tags .st{white-space:normal;max-width:100%;line-height:1.6}
 </style>
 <link rel="stylesheet" href="assets/staff-ui.css?v=20261124a">
 <!-- 🔑 جلسة موحّدة + إشعارات داخل الصفحة (لازم يتحمّل قبل أي سكريبت تاني) -->
@@ -777,7 +783,9 @@ const arriveLabel = notArrivedCount
     <article class="ocard ${isGrouped ? 'grouped' : ''}">
       <div class="oc-top">
         <div class="oc-id">
-          <b>${safeOrderId}</b>
+          ${(isGrouped && o.items && o.items.length > 1)
+            ? `<b>👥 ${o.items.length} طلبات</b><div class="oid-list" dir="ltr">${o.items.map(it => tsEscapeHtml(it.order || "")).join(" · ")}</div>`
+            : `<b>${safeOrderId}</b>`}
           <time>📅 ${tsEscapeHtml(dateTxt)}</time>
         </div>
         <div class="oc-tags">
