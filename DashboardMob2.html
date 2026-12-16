@@ -277,6 +277,21 @@ a[href^="tel:"]{display:inline-block;padding:9px 0;min-height:40px}
 .tools{flex-wrap:wrap}
 .tool.tool-open{flex:1 1 100%;min-height:46px;font-size:14px;background:#fff;color:var(--navy);border-color:var(--navy);box-shadow:0 3px 10px rgba(15,27,51,.12)}
 .tool.tool-open.is-open{background:var(--ok);border-color:var(--ok);color:#fff}
+
+/* 🎨 (16/12) أزرار الكارت بلونين بس، بالتبادل تحت بعض:
+   A = كحلي مصمت (حفظ / إرسال للعميل)   B = رملي فاتح بإطار (أدوات داخلية)
+   الأخضر/الأحمر/البرتقالي متساب لنقطة الحالة بس — الكارت أهدى للعين */
+.ocard .acts-row{grid-template-columns:1fr}
+.ocard .ab.ca,.ocard .ab.cb{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;font-size:13px;font-weight:800;text-decoration:none;border-radius:11px}
+.ocard .ab.ca{background:var(--navy);border:1px solid var(--navy);color:#fff}
+.ocard .ab.ca:active{background:var(--navy-2)}
+.ocard .ab.cb{background:var(--gold-wash);border:1px solid #EBD69B;color:var(--navy)}
+.ocard .ab.cb:active{background:#FBEBC0}
+.ocard .ab.cb.hide-on{box-shadow:inset 0 0 0 2px var(--navy)}
+.st-mix{color:var(--navy)}
+.arr-hint{display:block;min-height:0;margin-top:4px;font-size:11px;font-weight:800;color:#B45309;line-height:1.5}
+.arr-hint:empty{display:none}
+
 </style>
 <link rel="stylesheet" href="assets/staff-ui.css?v=20261124a">
 <!-- 🔑 جلسة موحّدة + إشعارات داخل الصفحة (لازم يتحمّل قبل أي سكريبت تاني) -->
@@ -655,55 +670,54 @@ Delivery time:
 
 let totalQty = 0;
 
-/* نفس بلوك الصنف المستخدم في كل رسائل الموقع (assets/app.js).
-   موعد الوصول متشال هنا عن قصد — الأوردر وصل مصر فعلاً، والرسالة
-   نفسها بتقول مدة التسليم فوق. */
-if (isGrouped && o.items) {
-  o.items.forEach((item, i) => {
-    totalQty += parseInt(item.qty || 1);
-    message += TS_WA_RULE + "\n" + tsWaItemBlock({
-      index: o.items.length > 1 ? i + 1 : 0,   // الترقيم يبان بس لما يكون فيه أكتر من منتج
-      link: item.link || "",
-      qty: item.qty || 1,
-      lineTotal: item.price || 0,
-      specs: item.dimensions || "",
-      hideArrival: true
-    }, waLang) + "\n";
-  });
-} else {
-  totalQty = parseInt(o.quantity || 1);
+/* 🚚 (16/12) رسالة "وصل مصر" بتاخد الطلبات اللي حالتها Arrived Cairo HUB بس —
+   قبل كده الزرار كان بيظهر على حسب حالة أول طلب في المجموعة وبيحط كل طلبات
+   العميل (حتى اللي لسه في أمريكا) ويجمع فلوسهم في "المطلوب عند الاستلام". */
+const ARRIVED = "Arrived Cairo HUB";
+const arrItems = (isGrouped && o.items) ? o.items.filter(it => String(it.status||"").trim() === ARRIVED) : [];
+const notArrivedCount = (isGrouped && o.items) ? o.items.length - arrItems.length : 0;
+const aTotal = arrItems.reduce((s2, it) => s2 + (parseFloat(it.price)||0), 0);
+const aDep   = arrItems.reduce((s2, it) => s2 + (parseFloat(it.deposit)||0), 0);
+const aShip  = arrItems.reduce((s2, it) => s2 + (parseFloat(it.shipping)||0), 0);
+const aNet   = aTotal + aShip - aDep;
+
+arrItems.forEach((item, i) => {
+  totalQty += parseInt(item.qty || 1);
   message += TS_WA_RULE + "\n" + tsWaItemBlock({
-    link: o.link || "",
-    qty: o.quantity || 1,
-    lineTotal: o.finalPrice || 0,
-    specs: o.dimensions || "",
+    index: arrItems.length > 1 ? i + 1 : 0,   // الترقيم يبان بس لما يكون فيه أكتر من منتج
+    orderNo: item.order || "",
+    link: item.link || "",
+    qty: item.qty || 1,
+    lineTotal: item.price || 0,
+    specs: item.dimensions || "",
     hideArrival: true
   }, waLang) + "\n";
-}
+});
 
 message += TS_WA_RULE + (en
 ? `
 📦 Total items: *${totalQty}*
-💰 Order total: *${total.toLocaleString('en-US')} EGP*
-${ship > 0 ? "🚚 Local delivery: " + ship.toLocaleString('en-US') + " EGP" : "🚚 Local delivery: on us 🎁"}
-💵 Paid in advance: ${dep.toLocaleString('en-US')} EGP
-📌 Due on delivery: *${net.toLocaleString('en-US')} EGP*
-
+💰 Order total: *${aTotal.toLocaleString('en-US')} EGP*
+${aShip > 0 ? "🚚 Local delivery: " + aShip.toLocaleString('en-US') + " EGP" : "🚚 Local delivery: on us 🎁"}
+💵 Paid in advance: ${aDep.toLocaleString('en-US')} EGP
+📌 Due on delivery: *${aNet.toLocaleString('en-US')} EGP*
+${notArrivedCount ? `\nℹ️ You have ${notArrivedCount} more order(s) still on the way — we'll update you when they arrive.\n` : ""}
 Please confirm you'll be available to receive it 🙏`
 : `
 📦 إجمالي عدد المنتجات: *${totalQty}*
-💰 إجمالي الحساب: *${total.toLocaleString('en-US')} ج.م*
-${ship > 0 ? "🚚 الشحن الداخلي: " + ship.toLocaleString('en-US') + " ج.م" : "🚚 الشحن الداخلي: هدية مننا لحضرتك 🎁"}
-💵 المدفوع مقدمًا: ${dep.toLocaleString('en-US')} ج.م
-📌 المطلوب عند الاستلام: *${net.toLocaleString('en-US')} ج.م*
-
+💰 إجمالي الحساب: *${aTotal.toLocaleString('en-US')} ج.م*
+${aShip > 0 ? "🚚 الشحن الداخلي: " + aShip.toLocaleString('en-US') + " ج.م" : "🚚 الشحن الداخلي: هدية مننا لحضرتك 🎁"}
+💵 المدفوع مقدمًا: ${aDep.toLocaleString('en-US')} ج.م
+📌 المطلوب عند الاستلام: *${aNet.toLocaleString('en-US')} ج.م*
+${notArrivedCount ? `\nℹ️ لحضرتك كمان ${notArrivedCount} طلب لسه في الطريق — هنبلغ حضرتك أول ما يوصل.\n` : ""}
 ياريت تأكدلنا إن حضرتك موجود وقت الاستلام 🙏`);
 
-/* 🚚 رسالة "طلبك وصل مصر" — في وضع التجميع بس (عشان تاخد كل طلبات
-   العميل في رسالة واحدة) ولطلب حالته Arrived Cairo HUB.
-   ⚠️ phone هنا من tsNormalizePhone (من غير صفر ولا كود دولة) */
-const arriveHref = (isGrouped && o.status === "Arrived Cairo HUB" && phone)
+/* ⚠️ phone هنا من tsNormalizePhone (من غير صفر ولا كود دولة) */
+const arriveHref = (isGrouped && arrItems.length && phone)
   ? `https://wa.me/20${phone}?text=${encodeURIComponent(message)}` : "";
+const arriveLabel = notArrivedCount
+  ? `🚚 أبلغ بوصول ${arrItems.length} طلب إلى مصر (من ${arrItems.length + notArrivedCount})`
+  : "🚚 أبلغ بوصول الطلب إلى مصر";
     // 🔒 نفس التنضيف المستخدم في Dashboard945.html — بيانات الطلب
     // (اسم/موبايل/مواصفات/رابط) جاية من العميل زي ما هي، من غير
     // escape كانت بتفتح XSS في متصفح الموظف نفسه (staffToken في
@@ -724,7 +738,7 @@ const arriveHref = (isGrouped && o.status === "Arrived Cairo HUB" && phone)
     // فتح مودال مشترك (hfModal) — مفيش لوحة بتتكرر في كل كارت.
     const hiddenSet = new Set(String(o.hiddenFrom || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
     const hiddenFromHtml = (isAdminUI && !isGrouped) ? `
-      <button type="button" class="ab tool2 hide-btn ${hiddenSet.size ? 'hide-on' : ''}" onclick="openHiddenFromModal('${safeCleanOrderIdJs}')">
+      <button type="button" class="ab tool2 hide-btn cb ${hiddenSet.size ? 'hide-on' : ''}" onclick="openHiddenFromModal('${safeCleanOrderIdJs}')">
         ${hiddenSet.size ? '🔒 مخفي عن ' + hiddenSet.size : '🔓 إخفاء عن موظف'}
       </button>
     ` : '';
@@ -740,7 +754,13 @@ const arriveHref = (isGrouped && o.status === "Arrived Cairo HUB" && phone)
           <time>📅 ${tsEscapeHtml(dateTxt)}</time>
         </div>
         <div class="oc-tags">
-          <span class="st st-${statusTone(o.status)}" title="${safeStatus}">${statusIcon(o.status)} ${tsEscapeHtml(tsStatusLabel(o.status) || o.status || 'Pending')}</span>
+          ${(isGrouped && o.items && o.items.length > 1) ? (() => {
+            /* (16/12) الكارت المجمّع كان بيعرض حالة أول طلب بس */
+            const cnt = {}; o.items.forEach(it => { const k = String(it.status||"").trim() || "Pending Review"; cnt[k] = (cnt[k]||0) + 1; });
+            const keys = Object.keys(cnt);
+            const tone = keys.length === 1 ? statusTone(keys[0]) : "mix";
+            return `<span class="st st-${tone}" title="${tsEscapeHtml(keys.join(' / '))}">${o.items.length} طلبات: ${keys.map(k => cnt[k] + ' ' + tsEscapeHtml(tsStatusLabel(k) || k)).join(' · ')}</span>`;
+          })() : `<span class="st st-${statusTone(o.status)}" title="${safeStatus}">${statusIcon(o.status)} ${tsEscapeHtml(tsStatusLabel(o.status) || o.status || 'Pending')}</span>`}
           ${o.user ? `<span class="who">👤 ${safeUser}</span>` : ''}
         </div>
       </div>
@@ -783,7 +803,9 @@ const arriveHref = (isGrouped && o.status === "Arrived Cairo HUB" && phone)
         </label>
         <label class="fl span2">
           <span><i>🚚</i>موعد الوصول</span>
-          <input type="text" id="arrival-${cleanOrderId}" class="arr" list="arrSuggestM" value="${safeArrival}" placeholder="أدخل أو اختر موعد الوصول">
+          <input type="text" id="arrival-${cleanOrderId}" class="arr" list="arrSuggestM" value="${safeArrival}" placeholder="أدخل أو اختر موعد الوصول"
+                 oninput="arrHintM('${safeCleanOrderIdJs}')">
+          <small class="arr-hint" id="arrhint-${cleanOrderId}"></small>
         </label>
       </div>
 
@@ -808,22 +830,22 @@ const arriveHref = (isGrouped && o.status === "Arrived Cairo HUB" && phone)
       <div class="acts">
         ${isGrouped
           ? `<div class="acts-hint">✋ التعديل والحفظ متاحان دون تجميع — ألغِ التجميع من الأعلى</div>`
-          : `<button class="ab save" onclick="updateOrder('${safeCleanOrderIdJs}')">✔ حفظ التعديلات</button>`}
+          : `<button class="ab save ca" onclick="updateOrder('${safeCleanOrderIdJs}')">✔ حفظ التعديلات</button>`}
 
         <div class="acts-sec">
           <div class="acts-h blue">💬 تواصل مع العميل ${en ? '<small>🌐 English</small>' : ''}</div>
           <div class="acts-row">
-            <button class="ab contact full" onclick="openContact('${safeCleanOrderIdJs}')">💬 تواصل واتساب (بخصوص منتج / عام)</button>
-            ${arriveHref ? `<a class="ab arrive full" style="text-align:center;text-decoration:none" href="${arriveHref}" target="_blank" rel="noopener">🚚 أبلغ بوصول الطلب إلى مصر</a>` : ''}
-            ${isGrouped ? `<button class="ab pending full" onclick="sendUndeliveredSummary('${safeCleanOrderIdJs}')">📊 ملخص الطلبات التي لم تصل بعد</button>` : ''}
-            ${isGrouped ? `<button class="ab tool2 full" onclick="sendPurchaseRequest('${safeCleanOrderIdJs}')">🛒 رسالة طلب شراء (الجديد بس) — لجروب الطلبات</button>` : ''}
+            <button class="ab contact full cb" onclick="openContact('${safeCleanOrderIdJs}')">💬 تواصل واتساب (بخصوص منتج / عام)</button>
+            ${arriveHref ? `<a class="ab arrive full ca" href="${arriveHref}" target="_blank" rel="noopener">${arriveLabel}</a>` : ''}
+            ${isGrouped ? `<button class="ab pending full cb" onclick="sendUndeliveredSummary('${safeCleanOrderIdJs}')">📊 ملخص الطلبات التي لم تصل بعد</button>` : ''}
+            ${isGrouped ? `<button class="ab tool2 full ca" onclick="sendPurchaseRequest('${safeCleanOrderIdJs}')">🛒 رسالة طلب شراء (الجديد بس) — لجروب الطلبات</button>` : ''}
           </div>
           ${!isGrouped ? `<div class="acts-hint" style="margin-top:8px">🚚 الإبلاغ بالوصول و📊 الملخص يظهران عند تفعيل «👥 تجميع» — ليشملا جميع طلبات العميل مرة واحدة</div>` : ''}
         </div>
 
         <div class="acts-row">
-          <button class="ab tool2" onclick="openInvoice('${safeCleanOrderIdJs}')">🧾 فاتورة</button>
-          ${!isGrouped ? `<button class="ab tool2" onclick="openDuplicateModal('${safeCleanOrderIdJs}')">➕ منتج لنفس العميل</button>` : ''}
+          <button class="ab tool2 cb" onclick="openInvoice('${safeCleanOrderIdJs}')">🧾 فاتورة</button>
+          ${!isGrouped ? `<button class="ab tool2 ca" onclick="openDuplicateModal('${safeCleanOrderIdJs}')">➕ منتج لنفس العميل</button>` : ''}
           ${hiddenFromHtml}
         </div>
       </div>
@@ -997,7 +1019,10 @@ function applyFilters(){
     const groups={};
     /* ❌📭 الملغي و Unclaimed مايتجمعوش مع باقي طلبات العميل — كانوا بيزوّدوا
        الإجمالي والمطلوب تحصيله في الكارت المُجمّع. بيفضلوا صف لوحدهم (زي 945). */
-    const _soloSt = s => { s = String(s||"").trim(); return s==="Canceled" || s==="Unclaimed"; };
+    /* (16/12) كل الحالات المقفولة (مُسلَّم/ملغي/مرتجع/مفقود/Unclaimed) بتفضل صف لوحدها:
+       وقت البحث برقم العميل كانت المسلّمة بتدخل في المجموعة، فـ"المطلوب تحصيله"
+       ورسالة الوصول والفاتورة كانوا بيحسبوا فلوس طلبات اتقفلت خلاص. */
+    const _soloSt = s => tsIsClosedStatus(s);
     const soloKeep = filtered.filter(o => _soloSt(o.status));
     filtered = filtered.filter(o => !_soloSt(o.status));
     filtered.forEach(o=>{
@@ -1093,6 +1118,27 @@ function toggleGrouping(){
   applyFilters();
 }
 
+/* 📅 (16/12) موعد الوصول نص حر — بس بنحذّر لو المكتوب مش مفهوم كتاريخ،
+   أو تاريخ جديد مش موجود في أي طلب تاني (غالبًا غلطة كتابة) — مع أقرب موعد. */
+function arrCheckM(raw){
+  const v = tsNormArrival(raw);
+  if(!v) return "";
+  const p = tsParseArrival(v);
+  if(!p || !(p.m >= 0 && p.m < 12 && p.d >= 1 && p.d <= 31 && p.y > 2000))
+    return "⚠️ الموعد «" + v + "» مش مفهوم كتاريخ — الصيغة المعتادة زي O-22DEC2026";
+  const known = [...new Set(ordersData.map(o => tsNormArrival(o.arrivaldate)).filter(Boolean))];
+  if(known.indexOf(v) !== -1) return "";
+  const t = Date.UTC(p.y, p.m, p.d);
+  let best = "", bestDiff = Infinity;
+  known.forEach(k => { const q = tsParseArrival(k); if(!q) return; const d = Math.abs(Date.UTC(q.y, q.m, q.d) - t) / 864e5; if(d < bestDiff){ bestDiff = d; best = k; } });
+  return "⚠️ «" + v + "» موعد جديد مش موجود في أي طلب تاني" + (best ? " — أقرب موعد موجود: " + best + " (فرق " + Math.round(bestDiff) + " يوم)" : "");
+}
+function arrHintM(id){
+  const el = document.getElementById("arrival-" + id), h = document.getElementById("arrhint-" + id);
+  if(el && h) h.textContent = arrCheckM(el.value);
+}
+const TS_NEW_ST = ["Pending Review", "Confirmed Via Try"];
+
 async function updateOrder(orderId){
   const qtyEl=document.getElementById("qty-"+orderId);
   const newQty=qtyEl ? qtyEl.value.trim() : undefined;
@@ -1111,6 +1157,24 @@ async function updateOrder(orderId){
   // tsSaveOrderEdit (assets/app.js). قبل كده كل حفظ كان بيبعت كل الخانات،
   // فكان ممكن يرجّع عربون المندوب لقيمته القديمة.
   const cur = ordersData.find(o => String(o.order) === String(orderId)) || {};
+
+  // 📅 موعد الوصول اتغير ومش مطابق لأي شحنة معروفة → تأكيد
+  if(tsNormArrival(newArrival) !== tsNormArrival(cur.arrivaldate)){
+    const aw = arrCheckM(newArrival);
+    if(aw && !confirm(aw + "\n\nمتأكد من الموعد ده؟")) return;
+  }
+  /* 💰 (16/12) زيادة المدفوع على طلب قديم (اتطلب أو بعده) والعميل عنده طلبات جديدة
+     مدفوعها صفر — غالبًا الدفعة دي للطلبات الجديدة ولازم تتسجل عليها هي */
+  const oldDep = parseFloat(cur.deposit) || 0, newDep = parseFloat(newDeposit) || 0;
+  if(newDep > oldDep + 0.5 && TS_NEW_ST.indexOf(String(cur.status||"").trim()) === -1){
+    const k = normalizePhone(cur.phone);
+    const unpaidNew = k ? ordersData.filter(o => o.order !== cur.order && normalizePhone(o.phone) === k &&
+                         TS_NEW_ST.indexOf(String(o.status||"").trim()) !== -1 && !(parseFloat(o.deposit) > 0)) : [];
+    if(unpaidNew.length && !confirm("⚠️ بتزوّد المدفوع على طلب قديم (" + (tsStatusLabel(cur.status) || cur.status) + ")، والعميل عنده طلبات جديدة مدفوعها صفر:\n" +
+        unpaidNew.map(o => o.order + " — " + (parseFloat(o.finalPrice)||0).toLocaleString('en-US') + " ج.م").join("\n") +
+        "\n\nلو التحويل ده للطلبات الجديدة، سجّله عليها هي (بالمبلغ اللي في سكرين التحويل بالظبط).\nمتأكد إن الدفعة دي للطلب ده؟")) return;
+  }
+
   await tsSaveOrderEdit({
     orderId, cur,
     wanted: Object.assign({ finalPrice:newEGP, deposit:newDeposit, usd:newUSD, status:newStatus, arrivaldate:newArrival }, (newQty !== undefined && +newQty !== (parseFloat(cur.quantity) || 1)) ? { quantity:newQty } : {}),
