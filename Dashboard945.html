@@ -8,7 +8,7 @@
 <link rel="icon" href="assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 /* ═══════════════════════════════════════════════════════════
    لوحة الطلبات — إعادة تصميم كاملة
@@ -432,6 +432,24 @@ tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
 .arr-tag{display:block;background:#FEE2E2;color:#B91C1C;border:1px solid #FCA5A5;border-radius:7px;padding:2px 6px;margin-top:3px;font-size:11px;font-weight:800;white-space:nowrap}
 .arr-multi-note{background:#FFF7E3;border:1px dashed #E5C46B;border-radius:8px;padding:5px 6px;font-size:11px;font-weight:800;line-height:1.5}
 .st-row{display:flex;justify-content:space-between;gap:6px;font-size:11px;margin-top:3px;padding:2px 6px;background:#F1F5F9;border-radius:6px;white-space:nowrap}
+
+/* ═════ 🧭 (17/12 هيثم) الهيدر ثابت + تجميع/فلاتر ظاهرين + تفاصيل التجميع ═════ */
+.topline{position:sticky;top:0;z-index:40;background:var(--paper);margin:-16px -18px 12px;padding:12px 18px 10px;border-bottom:1px solid var(--line);box-shadow:0 6px 14px -10px rgba(16,27,51,.25)}
+@media(max-width:1080px){.topline{margin:-12px -12px 10px;padding:10px 12px}}
+.bulkbar{top:var(--tl-h,64px)}
+.tblwrap{max-height:calc(100vh - var(--tl-h,64px) - 84px);overflow:auto}
+.tbtn.grp{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:900}
+.tbtn.grp.on{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+.sbToggle{background:var(--gold)!important;border-color:var(--gold)!important;color:var(--navy)!important;font-weight:900!important;font-size:14px!important;padding:9px 18px!important;box-shadow:0 3px 10px rgba(245,184,32,.35)}
+.sbToggle .n{background:var(--navy);color:var(--gold);border-radius:20px;padding:0 7px;font-size:11px;font-family:var(--fm)}
+.oid-list{font-family:var(--fm);font-size:11px;line-height:1.7;color:var(--ink-2);margin-top:3px;overflow-wrap:anywhere}
+.arr-tag .paid,.ord-line .paid{color:#065F46;background:#D1FAE5;border-radius:5px;padding:0 5px;margin-inline-start:4px;font-weight:800}
+.ord-line{display:block;background:#F1F5F9;border-radius:7px;padding:2px 6px;margin-top:3px;font-size:11px;font-weight:700;white-space:nowrap}
+tbody tr.orow:nth-child(even) td{background:#FAFBFE}
+tbody tr.orow:hover td{background:#FFFBEB}
+.c-arr .arr-tag{white-space:normal;line-height:1.5}
+.arr-tag .paid,.ord-line .paid{display:inline-block;white-space:nowrap}
+.oid.grp-n{font-family:var(--f);font-weight:900;font-size:13px}
 </style>
 <link rel="stylesheet" href="assets/staff-ui.css?v=20261124a">
 <!-- 🔑 جلسة موحّدة + إشعارات داخل الصفحة (لازم يتحمّل قبل أي سكريبت تاني) -->
@@ -709,7 +727,8 @@ tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
 <main class="main">
   <div class="topline">
     <a class="ts-home-link ts-home-link--light" href="Operation.html" title="كل الأدوات" aria-label="كل الأدوات"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg></a>
-    <button class="tbtn sbToggle" onclick="openSb()">☰ الفلاتر</button>
+    <button class="tbtn sbToggle" onclick="openSb()">⚙️ الفلاتر <span class="n" id="fCountTop" style="display:none">0</span></button>
+    <button class="tbtn grp" id="groupBtnTop" onclick="toggleGrouping()">👥 تجميع</button>
     <h1>الطلبات</h1>
     <span class="scope">👤 <span id="activeUser">كل الموظفين</span></span>
     <div class="sp">
@@ -794,6 +813,9 @@ const scriptURL = TS_CONFIG.ORDERS_SCRIPT_URL;
 let ordersData = [];
 let currentFilteredData = [];
 let isGrouped = false;
+/* 🧭 (17/12) ارتفاع الهيدر الثابت → شريط التحديد والجدول يتظبطوا تحته */
+function tsSetTlH(){ const t = document.querySelector('.topline'); if (t) document.documentElement.style.setProperty('--tl-h', t.offsetHeight + 'px'); }
+window.addEventListener('resize', tsSetTlH); document.addEventListener('DOMContentLoaded', tsSetTlH); setTimeout(tsSetTlH, 300);
 // ✅ التحديد بقى متتبّع بـSet مش بس بحالة الـcheckbox في الـDOM —
 // ده بيحل مشكلة حقيقية: renderTable بيرسم أول 50 صف فورًا والباقي
 // بعد 100ms في الخلفية (لو النتائج كتير)، فلو ضغطت "تحديد الكل"
@@ -1581,7 +1603,9 @@ function createRowHTML(o) {
         <td class="c-check"><input type="checkbox" class="row-check" value="${safeOrder}" data-orders="${tsEscapeHtml(orderIdsOf(o).join('|'))}" ${checked ? 'checked' : ''} onchange="onRowCheckChange(this)"></td>
 
         <td class="c-id">
-            <div class="oid">${safeOrder}</div>
+            ${(Array.isArray(o.arrivals) && o.arrivals.length > 1)
+              ? `<div class="oid grp-n">👥 ${o.arrivals.length} طلبات</div><div class="oid-list" dir="ltr">${o.arrivals.map(a => tsEscapeHtml(a.order)).join(" · ")}</div>`
+              : `<div class="oid">${safeOrder}</div>`}
             ${dayKeyD(o.date) ? `<div class="odate">${dayKeyD(o.date)}</div>` : ``}
         </td>
 
@@ -1609,9 +1633,12 @@ function createRowHTML(o) {
 
         <td class="c-arr">${(Array.isArray(o.arrivals) && new Set(o.arrivals.map(a => a.arr || "—")).size > 1)
             ? `<div class="arr-multi-note">📅 تجميع لكل مواعيد الوصول المفتوحة للعميل</div>` +
-              o.arrivals.map(a => `<div class="arr-tag"><span dir="ltr">${tsEscapeHtml(a.order)}</span> 🚚 ${tsEscapeHtml(a.arr ? tsFormatArrival(a.arr, "ar") : "لم يتحدد")}</div>`).join("")
+              o.arrivals.map(a => `<div class="arr-tag"><span dir="ltr">${tsEscapeHtml(a.order)}</span> 🚚 ${tsEscapeHtml(a.arr ? tsFormatArrival(a.arr, "ar") : "لم يتحدد")} <span class="paid">💵 مدفوع ${(a.dep || 0).toLocaleString('en-US')}</span></div>`).join("")
             : `<input type="text" id="arrival-${safeOrder}" class="inp" list="arrSuggest" value="${safeArrival}" placeholder="أدخل أو اختر موعد الوصول"
-               oninput="this.title = arrCheckD(this.value); this.style.outline = this.title ? '2px solid #F59E0B' : ''">`}</td>
+               oninput="this.title = arrCheckD(this.value); this.style.outline = this.title ? '2px solid #F59E0B' : ''">` +
+              ((Array.isArray(o.arrivals) && o.arrivals.length > 1)
+                ? o.arrivals.map(a => `<div class="ord-line"><span dir="ltr">${tsEscapeHtml(a.order)}</span><span class="paid">💵 مدفوع ${(a.dep || 0).toLocaleString('en-US')}</span></div>`).join("")
+                : "")}</td>
 
         <td class="c-status">
             <!-- 📋 من القائمة الموحّدة في assets/app.js — وأي حالة مش فيها
@@ -1683,6 +1710,10 @@ function noProfitStD(st){
 }
 
 function applyFilters() {
+    try { const v = id => (document.getElementById(id) || {}).value || "";
+      let n = ["searchInput","srcFilter","searchArrival","searchStatus","dateFrom","dateTo"].filter(id => v(id)).length;
+      try { n += (msValues("arrivalSelect") || []).length ? 1 : 0; n += (msValues("searchUser") || []).length ? 1 : 0; } catch (_) {}
+      const b = document.getElementById("fCountTop"); if (b) { b.textContent = n; b.style.display = n ? "" : "none"; } } catch (_) {}
      const arrivalSearch = document.getElementById("searchArrival").value.toLowerCase();
     // 🆕 فلتر موعد الوصول من قايمة جاهزة — بيشتغل جنب البحث النصي:
     // القايمة للاختيار السريع من المواعيد الموجودة فعلاً، والبحث
@@ -1769,7 +1800,7 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
                     usd: parseFloat(o.usd || 0),
                     costEgp: o.costEgp,
                     statuses: [String(o.status || "").trim()],
-                    arrivals: [{ order: o.order, arr: tsNormArrival(o.arrivaldate) }],
+                    arrivals: [{ order: o.order, arr: tsNormArrival(o.arrivaldate), dep: parseFloat(o.deposit || 0) || 0 }],
                     _newest: idx   // القايمة متقلوبة → أول ظهور = أحدث طلب للعميل
                 };
             } else {
@@ -1782,7 +1813,7 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
                 groups[key].usd += parseFloat(o.usd || 0);
                 groups[key].costEgp += o.costEgp;
                 groups[key].statuses.push(String(o.status || "").trim());
-                groups[key].arrivals.push({ order: o.order, arr: tsNormArrival(o.arrivaldate) });
+                groups[key].arrivals.push({ order: o.order, arr: tsNormArrival(o.arrivaldate), dep: parseFloat(o.deposit || 0) || 0 });
             }
         });
         /* (16/12 هيثم) الترتيب = العميل صاحب أحدث طلب الأول. والمقفول مايظهرش في التجميع خالص — إلا
@@ -1901,6 +1932,8 @@ function toggleGrouping() {
         btn.innerHTML = icon + " تجميع الطلبات";
         btn.classList.remove("active");
     }
+    const tb = document.getElementById("groupBtnTop");
+    if (tb) { tb.textContent = isGrouped ? "👥 إلغاء التجميع" : "👥 تجميع"; tb.classList.toggle("on", isGrouped); }
     applyFilters(); 
 }
 
