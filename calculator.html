@@ -403,6 +403,24 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
           </div>
         </div>
 
+        <div id="foodBox" class="sup-box hidden">
+          <div class="sup-title">🫙 <span data-i18n="calc_food_title">Food packaging</span></div>
+          <div class="row">
+            <div class="field">
+              <label data-i18n="calc_food_pack">Packaging</label>
+              <select id="foodPack" onchange="liveUpdate()">
+                <option value="normal" data-i18n="food_opt_normal">Regular (bag / box / dry)</option>
+                <option value="plastic" data-i18n="food_opt_plastic">Liquid in plastic bottles</option>
+                <option value="glass" data-i18n="food_opt_glass">Glass bottles / jars</option>
+              </select>
+            </div>
+            <div class="field">
+              <label data-i18n="calc_food_units">Bottles / jars in ONE item</label>
+              <input id="foodUnits" type="number" inputmode="numeric" min="1" step="1" value="1" oninput="liveUpdate()">
+            </div>
+          </div>
+          <div class="sup-note" data-i18n="calc_food_note">Enter the net content weight (ml ≈ g) — packaging weight is added automatically</div>
+        </div>
         <div class="field">
           <label for="weight"><span data-i18n="c2_weight_label">Weight of ONE item</span> <span class="req">*</span></label>
           <div class="unit-in">
@@ -699,6 +717,7 @@ function onCategoryChange(){
   const weightInput=document.getElementById('weight');
   const note=document.getElementById('weightAutoNote');
   renderShoeBoxNote();
+  { const fb=document.getElementById('foodBox'); if(fb) fb.classList.toggle('hidden', cat!=='Food'); }
   if(cat==='Vitamin or Supplements'){
     box.classList.remove('hidden');
     onSupplementTypeChange();
@@ -863,11 +882,13 @@ function readItemForm(opts){
 
   // نفس منطق CalculatorOP: نستخدم الأكبر بين الوزن الفعلي والوزن الحجمي.
   // منطق التسعير نفسه يظل داخل function_calc.js بدون أي تغيير.
-  const chargeable=Math.max(actualWeight,volumetricWeight);
+  // 🫙 (17/12) الأكل: وزن العبوة (إزاز/بلاستيك + كرتونة) بيتضاف على وزن المحتوى
+  const packedWeight = cat==='Food' ? tryShoppyFoodPackWeight(actualWeight, (document.getElementById('foodPack')||{}).value, (document.getElementById('foodUnits')||{}).value) : actualWeight;
+  const chargeable=Math.max(packedWeight,volumetricWeight);
   /* ✅ المعادلة من function_calc.js — عدّل الأسعار هناك فقط */
   const result=tryShoppyCalculatePrice({usd,category:cat,weightGrams:chargeable,quantity:qty});
   const it={usd, qty, cat, link, actualWeight, l:+l.toFixed(1), w:+w.toFixed(1), h:+h.toFixed(1), chargeable,
-            usedVolumetric: volumetricWeight>actualWeight, finalPrice: result.finalPrice};
+            usedVolumetric: volumetricWeight>packedWeight, finalPrice: result.finalPrice};
 
   // 🔗 الرابط إجباري للسلة بس: من غيره مش هنعرف نشتري المنتج. السعر بيظهر من غيره عادي
   if(opts.forCart){

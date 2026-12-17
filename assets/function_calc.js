@@ -178,13 +178,29 @@ const TRYSHOPPY_CATEGORY_ADJUSTMENT = {
   "Clothes (Regular)": 1.00,            // 0%    (~15%) — مراجعة 19 أكتوبر 2026: اتشال الخصم (كان 0.92 وهامشه ~5–9% على شحن 1280)
   "Shoes (Boot)": 0.92,                 // -8%   (~12%) ⚠️ هامش ضيق
   "Car Parts": 1.00,                    // 0%    — مراجعة 2 ديسمبر 2026 (كانت 0.95 وهامشها ~7%)
-  "Food": 1.00,                         // 0%    — مراجعة 2 ديسمبر 2026 (كانت 0.94 وهامشها ~6%)
+  "Food": 1.15,                         // +15%  — مراجعة 17 ديسمبر 2026 (هيثم): كان 1.00 وهامشه 9–17% على أكل نص كيلو–كيلو؛ دلوقتي ~23–37%
 
   // ── فئات جديدة (2 ديسمبر 2026) — من غير خصم ──
   "Toys & Baby": 1.00,                  // غالبًا ضخمة (وزن حجمي) — زي أغطية عربيات الأطفال
   "Home & Kitchen": 1.00,               // أدوات منزل ومطبخ وعدد
   "Other": 1.00                         // أي حاجة مش في القايمة — السعر مبدئي والفريق بيأكده
 };
+
+// 🫙 (17 ديسمبر 2026 — هيثم) وزن العبوة للأكل: السوائل والإزاز كانت بتتسجل
+//   بوزن المحتوى بس، فالسعر كان بيطلع أقل من التكلفة. الحاسبة بتزوّد الوزن لوحدها:
+//   • إزاز / برطمان: وزن المحتوى × 1.30 + كرتونة 100 جم
+//   • سائل في بلاستيك: وزن المحتوى + 25 جم لكل عبوة + كرتونة 100 جم
+//   • عادي: زي ما هو
+//   ✏️ لو عايز تغيّر الأرقام، عدّلها هنا بس.
+const TRYSHOPPY_FOOD_PACK = { glassFactor: 1.30, plasticPerUnit: 25, boxGrams: 100 };
+function tryShoppyFoodPackWeight(contentGrams, pack, units) {
+  const g = parseFloat(contentGrams) || 0;
+  const n = Math.max(1, parseInt(units) || 1);
+  if (!(g > 0)) return g;
+  if (pack === "glass") return Math.round(g * TRYSHOPPY_FOOD_PACK.glassFactor + TRYSHOPPY_FOOD_PACK.boxGrams);
+  if (pack === "plastic") return Math.round(g + TRYSHOPPY_FOOD_PACK.plasticPerUnit * n + TRYSHOPPY_FOOD_PACK.boxGrams);
+  return g;
+}
 
 // 🛡️ حماية من غلطة كتابة بسيطة (رقم فيه حرف بالغلط، فاصلة زيادة،
 // خانة اتمسحت بالغلط...) — من غيرها أي قيمة مش رقمية هتتحول

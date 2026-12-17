@@ -190,6 +190,24 @@ input:read-only{background:var(--gold-wash);color:var(--gold-deep);font-weight:7
         </div>
       </div>
 
+      <div id="foodBox" class="sup-box hidden">
+        <div class="sup-title">🫙 <span data-i18n="calc_food_title">Food packaging</span></div>
+        <div class="row">
+          <div class="field">
+            <label data-i18n="calc_food_pack">Packaging</label>
+            <select id="foodPack" onchange="liveUpdate()">
+              <option value="normal" data-i18n="food_opt_normal">Regular (bag / box / dry)</option>
+              <option value="plastic" data-i18n="food_opt_plastic">Liquid in plastic bottles</option>
+              <option value="glass" data-i18n="food_opt_glass">Glass bottles / jars</option>
+            </select>
+          </div>
+          <div class="field">
+            <label data-i18n="calc_food_units">Bottles / jars in ONE item</label>
+            <input id="foodUnits" type="number" inputmode="numeric" min="1" step="1" value="1" oninput="liveUpdate()">
+          </div>
+        </div>
+        <div class="sup-note" data-i18n="calc_food_note">Enter the net content weight (ml ≈ g) — packaging weight is added automatically</div>
+      </div>
       <div class="field">
         <label for="weight"><span data-i18n="c2_weight_label">Weight of ONE item</span> <span class="req">*</span></label>
         <div class="unit-in">
@@ -276,6 +294,7 @@ function onCategoryChange(){
   const weightInput=document.getElementById('weight');
   const note=document.getElementById('weightAutoNote');
   renderShoeBoxNote();
+  { const fb=document.getElementById('foodBox'); if(fb) fb.classList.toggle('hidden', cat!=='Food'); }
   if(cat==='Vitamin or Supplements'){
     box.classList.remove('hidden');
     onSupplementTypeChange();
@@ -367,9 +386,11 @@ function readForm(){
   if(missing.length) return {missing};
   if(!(qtyRaw>=1)) return {missing:['calc_err_qty']};
   const qty=Math.min(qtyRaw,999);
-  const chargeable=Math.max(actual,vol);
+  // 🫙 (17/12) الأكل: وزن العبوة (إزاز/بلاستيك + كرتونة) بيتضاف على وزن المحتوى
+  const packed = cat==='Food' ? tryShoppyFoodPackWeight(actual, (document.getElementById('foodPack')||{}).value, (document.getElementById('foodUnits')||{}).value) : actual;
+  const chargeable=Math.max(packed,vol);
   const {finalPrice}=tryShoppyCalculatePrice({usd,category:cat,weightGrams:chargeable,quantity:qty});
-  return {usd,qty,cat,chargeable,usedVol:vol>actual,finalPrice};
+  return {usd,qty,cat,chargeable,usedVol:vol>packed,finalPrice};
 }
 
 function renderWeightBasis(){

@@ -498,6 +498,13 @@ const I18N = {
 
   // ---------- supplement sub-form (calculator) ----------
   calc_sup_title:      { en: "Vitamins / Supplements Details", ar: "تفاصيل الفيتامينات / المكملات" },
+  calc_food_title:     { en: "Food packaging", ar: "نوع عبوة الأكل" },
+  calc_food_pack:      { en: "Packaging", ar: "نوع العبوة" },
+  food_opt_normal:     { en: "Regular (bag / box / dry)", ar: "عادي (كيس / علبة / ناشف)" },
+  food_opt_plastic:    { en: "Liquid in plastic bottles", ar: "سائل في إزايز بلاستيك" },
+  food_opt_glass:      { en: "Glass bottles / jars", ar: "إزاز / برطمانات إزاز" },
+  calc_food_units:     { en: "Bottles / jars in ONE item", ar: "عدد الإزايز/البرطمانات في القطعة الواحدة" },
+  calc_food_note:      { en: "Enter the net content weight (ml ≈ g) — packaging weight is added automatically", ar: "اكتب وزن المحتوى (المللي ≈ جرام) — وزن العبوة والكرتونة بيتضاف تلقائيًا" },
   calc_sup_type:       { en: "Product Type", ar: "نوع المنتج" },
   calc_sup_pieces:     { en: "Piece Count", ar: "عدد الحبات" },
   sup_opt_capsules:    { en: "Capsules", ar: "كبسولات" },
