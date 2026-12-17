@@ -439,6 +439,8 @@ tr.rama-row .odate,tr.rama-row .cphone{font-family:var(--f);direction:rtl}
 .bulkbar{top:var(--tl-h,64px)}
 .tblwrap{max-height:calc(100vh - var(--tl-h,64px) - 84px);overflow:auto}
 .tbtn.grp{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:900}
+.tbtn.opn{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:900}
+.tbtn.opn.all{background:var(--panel);border-color:var(--ink-3);color:var(--ink)}
 .tbtn.grp.on{background:var(--gold);border-color:var(--gold);color:var(--navy)}
 .sbToggle{background:var(--gold)!important;border-color:var(--gold)!important;color:var(--navy)!important;font-weight:900!important;font-size:14px!important;padding:9px 18px!important;box-shadow:0 3px 10px rgba(245,184,32,.35)}
 .sbToggle .n{background:var(--navy);color:var(--gold);border-radius:20px;padding:0 7px;font-size:11px;font-family:var(--fm)}
@@ -729,6 +731,7 @@ tbody tr.orow:hover td{background:#FFFBEB}
     <a class="ts-home-link ts-home-link--light" href="Operation.html" title="كل الأدوات" aria-label="كل الأدوات"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg></a>
     <button class="tbtn sbToggle" onclick="openSb()">⚙️ الفلاتر <span class="n" id="fCountTop" style="display:none">0</span></button>
     <button class="tbtn grp" id="groupBtnTop" onclick="toggleGrouping()">👥 تجميع</button>
+    <button class="tbtn opn" id="openBtnTop" onclick="toggleOpenOnly()">🟢 المفتوحة فقط</button>
     <h1>الطلبات</h1>
     <span class="scope">👤 <span id="activeUser">كل الموظفين</span></span>
     <div class="sp">
@@ -838,9 +841,13 @@ async function loadData() {
             return;
         }
         ordersData = data;
-        await loadRama();               // 🟣 نجيب RAMA كمان قبل ما نعرض
-        await loadExpenses();           // 💸 المصروفات (لصاحب الصلاحية بس)
+        /* ⚡ (17/12 هيثم) أول تحميل: المفتوحة بس + عرض فوري للطلبات، وRAMA
+           والمصروفات بيتحمّلوا في الخلفية مع بعض وبعدين الجدول يتحدّث */
+        if (!window.__tsOpenDefaultDone) { window.__tsOpenDefaultDone = true; const ss = document.getElementById("searchStatus"); if (ss && !ss.value) ss.value = "__open"; }
         populateUserFilter();
+        populateArrivalFilter();
+        applyFilters();
+        await Promise.all([loadRama(), loadExpenses()]);   // 🟣 RAMA + 💸 المصروفات
         populateArrivalFilter();
         applyFilters(); 
     } catch(e) { console.error("Data Load Error", e); }
@@ -1092,7 +1099,8 @@ async function loadRama(){
             if(!isPay && ["Confirmed","Placed","Delayed","Delivered"].indexOf(st) === -1) return;
             const dateRaw = String(p.arrivalDate||"").trim();
             const k = arrKeyD(dateRaw) || "__none";
-            if(!groups[k]) groups[k] = { dateRaw, items:0, qty:0, usd:0, egp:0, dep:0 };
+            if(!groups[k]) groups[k] = { dateRaw, items:0, qty:0, usd:0, egp:0, dep:0, open:false };
+            if(!isPay && st !== "Delivered") groups[k].open = true;   // موعد فيه صنف لسه ماتسلّمش = لايف
             if(isPay){ groups[k].dep += parseFloat(p.deposit)||0; return; }
             const q = parseInt(p.quantity)||1;
             groups[k].items += 1;
@@ -1124,6 +1132,7 @@ async function loadRama(){
             deposit: g.dep,
             arrivaldate: g.dateRaw,
             status: "RAMA",
+            ramaClosed: !g.open,   // كل أصنافه اتسلّمت = قديم (بيتخبى في "المفتوحة فقط")
             user: "",
             date: "",
             link: ""
@@ -1753,7 +1762,7 @@ const searchMatch = !search ||
     (o.customerName || "").toLowerCase().includes(search) ||
     phoneMatch ||
     cleanOrder.includes(search.replace(/\s/g, ""));
-        const statusMatch = !status || (status === "__open" ? !tsIsClosedStatus(o.status) : o.status === status);
+        const statusMatch = !status || (status === "__open" ? (o.isRama ? !o.ramaClosed : !tsIsClosedStatus(o.status)) : o.status === status);
         const arrivalRaw = (o.arrivaldate || "").toString();
         const arrivalMatch = (!arrivalSearch || arrivalRaw.toLowerCase().includes(arrivalSearch))
             && (!arrivalSet.size || arrivalSet.has(arrivalRaw.trim() ? arrKeyD(arrivalRaw) : "__none"));
@@ -1880,7 +1889,8 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
     ].filter(Boolean);
     updateKpiVisibility(activeFilters);
     
-    currentFilteredData = filtered; 
+    currentFilteredData = filtered;
+    try { tsUpdOpenBtn(filtered.length); } catch (_) {}
     renderTable(filtered);
 }
 
@@ -1914,12 +1924,27 @@ function toggleKpis(){
 /* بينده من applyFilters بعد ما الأرقام تتحدّث */
 function updateKpiVisibility(activeFilters){
   const hasFilter = activeFilters.length > 0;
-  setKpiOpen(hasFilter || kpiPinned);
+  /* 🔒 (17/12) "المفتوحة فقط" بقى الافتراضي — لوحده مايفتحش الحسابات (عشان الأرقام ماتبانش أول ما الصفحة تفتح) */
+  const onlyOpen = activeFilters.length === 1 && /المفتوحة فقط/.test(activeFilters[0]);
+  setKpiOpen((hasFilter && !onlyOpen) || kpiPinned);
   document.getElementById("kpiScope").innerHTML = hasFilter
     ? 'هذه الأرقام تخص: <b>' + activeFilters.join(" · ") + '</b>'
     : 'كل الطلبات — دون فلتر';
 }
 
+/* 🟢 (17/12) زرار المفتوحة / الكل في الهيدر — زي موب 2 */
+function toggleOpenOnly() {
+    const sel = document.getElementById("searchStatus");
+    sel.value = sel.value === "__open" ? "" : "__open";
+    applyFilters();
+}
+function tsUpdOpenBtn(n) {
+    const b = document.getElementById("openBtnTop"); if (!b) return;
+    const st = (document.getElementById("searchStatus") || {}).value || "";
+    const open = st === "__open";
+    b.classList.toggle("all", !open);
+    b.textContent = open ? "🟢 المفتوحة فقط (" + n + ") — عرض الكل" : "📋 " + (st ? st : "كل الطلبات") + " (" + n + ") — المفتوحة فقط";
+}
 function toggleGrouping() {
     isGrouped = !isGrouped;
     const btn = document.getElementById("groupBtn");
