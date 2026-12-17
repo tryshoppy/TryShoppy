@@ -188,11 +188,11 @@ const TRYSHOPPY_CATEGORY_ADJUSTMENT = {
 
 // 🫙 (17 ديسمبر 2026 — هيثم) وزن العبوة للأكل: السوائل والإزاز كانت بتتسجل
 //   بوزن المحتوى بس، فالسعر كان بيطلع أقل من التكلفة. الحاسبة بتزوّد الوزن لوحدها:
-//   • إزاز / برطمان: وزن المحتوى × 1.30 + كرتونة 100 جم
+//   • إزاز / برطمان: وزن المحتوى × 1.60 + كرتونة 100 جم (هيثم 17/12: الإزاز تقيل، برطمان 340 جم وزنه لوحده ~200–250 جم)
 //   • سائل في بلاستيك: وزن المحتوى + 25 جم لكل عبوة + كرتونة 100 جم
 //   • عادي: زي ما هو
 //   ✏️ لو عايز تغيّر الأرقام، عدّلها هنا بس.
-const TRYSHOPPY_FOOD_PACK = { glassFactor: 1.30, plasticPerUnit: 25, boxGrams: 100 };
+const TRYSHOPPY_FOOD_PACK = { glassFactor: 1.60, plasticPerUnit: 25, boxGrams: 100 };
 function tryShoppyFoodPackWeight(contentGrams, pack, units) {
   const g = parseFloat(contentGrams) || 0;
   const n = Math.max(1, parseInt(units) || 1);
