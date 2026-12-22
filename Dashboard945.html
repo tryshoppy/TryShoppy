@@ -706,6 +706,10 @@ tbody tr.orow:hover td{background:#FFFBEB}
       <div class="ms" id="searchUser" data-all="👤 كل الموظفين" data-unit="موظف"></div>
     </div>
     <div class="sbf">
+      <label>المحافظة</label>
+      <div class="ms" id="searchGov" data-all="📍 كل المحافظات" data-unit="محافظات" data-search="1"></div>
+    </div>
+    <div class="sbf">
       <label>تاريخ التسجيل</label>
       <div class="two">
         <input id="dateFrom" type="date" onchange="applyFilters();autoCloseSb()">
@@ -847,6 +851,7 @@ async function loadData() {
            والمصروفات بيتحمّلوا في الخلفية مع بعض وبعدين الجدول يتحدّث */
         if (!window.__tsOpenDefaultDone) { window.__tsOpenDefaultDone = true; const ss = document.getElementById("searchStatus"); if (ss && !ss.value) ss.value = "__open"; }
         populateUserFilter();
+        populateGovFilter();
         populateArrivalFilter();
         applyFilters();
         await Promise.all([loadRama(), loadExpenses()]);   // 🟣 RAMA + 💸 المصروفات
@@ -1554,6 +1559,31 @@ function populateUserFilter() {
     msBuild("searchUser", users.map(u => ({ v: u, label: u, icon: "👤" })));
 }
 
+/* 📍 المحافظة بصيغة موحّدة للفلتر — "القاهره" و"محافظة القاهرة" و"Cairo" = القاهرة.
+   اللي مش معروفة بتفضل زي ما هي مكتوبة (مابتختفيش من القايمة)، والفاضية "" */
+const _govNorm = v => String(v || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+    .replace(/محافظه/g, " ").replace(/[^a-z\u0621-\u064a]+/g, " ").trim();
+const GOV_ALIAS_D = { "cairo":"القاهرة", "giza":"الجيزة", "alexandria":"الإسكندرية", "اسكندريه":"الإسكندرية", "قاهره":"القاهرة", "جيزه":"الجيزة",
+    "بنها":"القليوبية", "المنصوره":"الدقهلية", "طنطا":"الغربية", "المحله":"الغربية", "الغردقه":"البحر الأحمر", "مرسي مطروح":"مطروح", "السادس من اكتوبر":"الجيزة" };
+let _govMap = null;
+function govKeyD(v){
+    if(!_govMap){
+        _govMap = new Map(Object.entries(GOV_ALIAS_D).map(([k, g]) => [_govNorm(k), g]));
+        AO_GOVS.forEach(g => _govMap.set(_govNorm(g), g));
+    }
+    const raw = String(v || "").replace(/\s+/g, " ").trim();
+    if(!raw) return "";
+    return _govMap.get(_govNorm(raw)) || _govMap.get(_govNorm(raw.split("|")[0])) || raw;
+}
+function populateGovFilter(){
+    const rows = ordersData.filter(o => !isOpexD(o));
+    const have = new Set(rows.map(o => govKeyD(o.governorate)));
+    const known = AO_GOVS.filter(g => have.has(g));
+    const other = [...have].filter(g => g && !AO_GOVS.includes(g)).sort();
+    msBuild("searchGov", known.concat(other).map(g => ({ v: g, label: g, icon: "📍" }))
+        .concat(have.has("") ? [{ v: "__none", label: "— بدون محافظة —" }] : []));
+}
+
 function resetFilters() {
     document.getElementById("searchInput").value = "";
     document.getElementById("searchArrival").value = "";
@@ -1563,6 +1593,7 @@ function resetFilters() {
     document.getElementById("dateTo").value = "";
     document.getElementById("searchStatus").value = "";
     msClear("searchUser");
+    msClear("searchGov");
     selectedOrderIds.clear();
     applyFilters();
 }
@@ -1725,7 +1756,7 @@ function noProfitStD(st){
 function applyFilters() {
     try { const v = id => (document.getElementById(id) || {}).value || "";
       let n = ["searchInput","srcFilter","searchArrival","searchStatus","dateFrom","dateTo"].filter(id => v(id)).length;
-      try { n += (msValues("arrivalSelect") || []).length ? 1 : 0; n += (msValues("searchUser") || []).length ? 1 : 0; } catch (_) {}
+      try { n += (msValues("arrivalSelect") || []).length ? 1 : 0; n += (msValues("searchUser") || []).length ? 1 : 0; n += (msValues("searchGov") || []).length ? 1 : 0; } catch (_) {}
       const b = document.getElementById("fCountTop"); if (b) { b.textContent = n; b.style.display = n ? "" : "none"; } } catch (_) {}
      const arrivalSearch = document.getElementById("searchArrival").value.toLowerCase();
     // 🆕 فلتر موعد الوصول من قايمة جاهزة — بيشتغل جنب البحث النصي:
@@ -1740,6 +1771,8 @@ function applyFilters() {
     const status = document.getElementById("searchStatus").value;
     const userPicks = msValues("searchUser");
     const userSet = new Set(userPicks);
+    const govPicks = msValues("searchGov");          // 📍 اختيار متعدد زي الموظف
+    const govSet = new Set(govPicks);
 
     const srcFilter = document.getElementById("srcFilter").value;   // "" | orders | rama
 
@@ -1771,8 +1804,10 @@ const searchMatch = !search ||
         const arrivalMatch = (!arrivalSearch || arrivalRaw.toLowerCase().includes(arrivalSearch))
             && (!arrivalSet.size || arrivalSet.has(arrivalRaw.trim() ? arrKeyD(arrivalRaw) : "__none"));
         const userMatch = !userSet.size || userSet.has(o.user || "");
+        // 📍 صفوف RAMA وOPEX مالهاش محافظة — مابتظهرش لما تختار محافظة
+        const govMatch = !govSet.size || (!o.isRama && !isOpexD(o) && govSet.has(govKeyD(o.governorate) || "__none"));
 
-return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
+return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch && govMatch;
     });
     
     // 💱 تكلفة كل طلب بالجنيه = دولاره × سعر الدولار بتاع شحنته (من تاب Expenses)
@@ -1868,6 +1903,8 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
         document.getElementById("totalExpSub").innerText = EXP_MATCHED.length + " مصروف" +
             (ownerSal ? " (منها مرتب المالك " + fmtEgp(ownerSal) + ")" : "") + " — اضغط للتفاصيل";
         document.getElementById("totalNetProfitSub").innerText = ownerSal ? "قبل مرتب المالك: " + fmtEgp(profitBase + ownerSal) : "";
+        // ⚠️ المصروفات بتاعة الشحنة كلها، مش بتتقسم على المحافظات
+        if (govPicks.length && EXP_MATCHED.length) document.getElementById("totalNetProfitSub").innerText = "⚠️ المصروفات للشحنة كلها مش للمحافظة دي بس";
         document.getElementById("totalNetProfit").innerText = fmtEgp(profitBase);
         document.getElementById("totalNetProfit").style.color = profitBase < 0 ? "var(--dead)" : "var(--ok)";
         if (document.getElementById("exOverlay").classList.contains("show")) renderExpenseList();
@@ -1886,6 +1923,7 @@ return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch;
       search && "بحث",
       status && "حالة: " + (status === "__open" ? "المفتوحة فقط" : status),
       userPicks.length && "موظف: " + userPicks.join("، "),
+      govPicks.length && "محافظة: " + govPicks.map(g => g === "__none" ? "بدون محافظة" : tsEscapeHtml(g)).join("، "),
       arrivalPicks.length && "موعد وصول: " + arrivalPicks.map(k => k === "__none" ? "بدون موعد" : (ARR_LABEL_D.get(k) || k)).join("، "),
       arrivalSearch && "موعد فيه \"" + arrivalSearch + "\"",
       (from || to) && "تاريخ",
