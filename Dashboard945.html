@@ -810,7 +810,7 @@ tbody tr.orow:hover td{background:#FFFBEB}
 
 <script src="assets/config.js?v=20261017b"></script>
 <script src="assets/function_calc.js?v=20261202c"></script><!-- 💡 سعر الحاسبة المقترح (tsPriceSanity) -->
-<script src="assets/app.js?v=20261202c"></script>
+<script src="assets/app.js?v=20261223a"></script>
 <script>
 
 
@@ -1559,25 +1559,9 @@ function populateUserFilter() {
     msBuild("searchUser", users.map(u => ({ v: u, label: u, icon: "👤" })));
 }
 
-/* 📍 المحافظة بصيغة موحّدة للفلتر — "القاهره" و"محافظة القاهرة" و"Cairo" = القاهرة.
-   اللي مش معروفة بتفضل زي ما هي مكتوبة (مابتختفيش من القايمة)، والفاضية "" */
-const _govNorm = v => String(v || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
-    .replace(/محافظه/g, " ").replace(/[^a-z\u0621-\u064a]+/g, " ").trim();
-const GOV_ALIAS_D = { "cairo":"القاهرة", "giza":"الجيزة", "alexandria":"الإسكندرية", "اسكندريه":"الإسكندرية", "قاهره":"القاهرة", "جيزه":"الجيزة",
-    "بنها":"القليوبية", "المنصوره":"الدقهلية", "طنطا":"الغربية", "المحله":"الغربية", "الغردقه":"البحر الأحمر", "مرسي مطروح":"مطروح", "السادس من اكتوبر":"الجيزة" };
-let _govMap = null;
-function govKeyD(v){
-    if(!_govMap){
-        _govMap = new Map(Object.entries(GOV_ALIAS_D).map(([k, g]) => [_govNorm(k), g]));
-        AO_GOVS.forEach(g => _govMap.set(_govNorm(g), g));
-    }
-    const raw = String(v || "").replace(/\s+/g, " ").trim();
-    if(!raw) return "";
-    return _govMap.get(_govNorm(raw)) || _govMap.get(_govNorm(raw.split("|")[0])) || raw;
-}
 function populateGovFilter(){
     const rows = ordersData.filter(o => !isOpexD(o));
-    const have = new Set(rows.map(o => govKeyD(o.governorate)));
+    const have = new Set(rows.map(o => tsGovKey(o.governorate)));
     const known = AO_GOVS.filter(g => have.has(g));
     const other = [...have].filter(g => g && !AO_GOVS.includes(g)).sort();
     msBuild("searchGov", known.concat(other).map(g => ({ v: g, label: g, icon: "📍" }))
@@ -1805,7 +1789,7 @@ const searchMatch = !search ||
             && (!arrivalSet.size || arrivalSet.has(arrivalRaw.trim() ? arrKeyD(arrivalRaw) : "__none"));
         const userMatch = !userSet.size || userSet.has(o.user || "");
         // 📍 صفوف RAMA وOPEX مالهاش محافظة — مابتظهرش لما تختار محافظة
-        const govMatch = !govSet.size || (!o.isRama && !isOpexD(o) && govSet.has(govKeyD(o.governorate) || "__none"));
+        const govMatch = !govSet.size || (!o.isRama && !isOpexD(o) && govSet.has(tsGovKey(o.governorate) || "__none"));
 
 return dateMatch && searchMatch && statusMatch && arrivalMatch && userMatch && govMatch;
     });

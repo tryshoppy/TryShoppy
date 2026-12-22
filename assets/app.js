@@ -1788,3 +1788,24 @@ function tsClearCalcCart(){
 function tsCalcCartTotal(){
   return tsGetCalcCart().reduce((sum, i) => sum + (parseFloat(i.finalPrice)||0), 0);
 }
+
+const TS_GOVS = ["القاهرة","الجيزة","الإسكندرية","الدقهلية","الشرقية","الغربية","المنوفية",
+  "القليوبية","البحيرة","كفر الشيخ","دمياط","بورسعيد","الإسماعيلية","السويس","الفيوم",
+  "بني سويف","المنيا","أسيوط","سوهاج","قنا","الأقصر","أسوان","البحر الأحمر","الوادي الجديد",
+  "مطروح","شمال سيناء","جنوب سيناء"];
+/* 📍 المحافظة بصيغة موحّدة للفلتر — "القاهره" و"محافظة القاهرة" و"Cairo" = القاهرة.
+   اللي مش معروفة بتفضل زي ما هي مكتوبة (مابتختفيش من القايمة)، والفاضية "" */
+const _tsGovNorm = v => String(v || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+    .replace(/محافظه/g, " ").replace(/[^a-z\u0621-\u064a]+/g, " ").trim();
+const TS_GOV_ALIAS = { "cairo":"القاهرة", "giza":"الجيزة", "alexandria":"الإسكندرية", "اسكندريه":"الإسكندرية", "قاهره":"القاهرة", "جيزه":"الجيزة",
+    "بنها":"القليوبية", "المنصوره":"الدقهلية", "طنطا":"الغربية", "المحله":"الغربية", "الغردقه":"البحر الأحمر", "مرسي مطروح":"مطروح", "السادس من اكتوبر":"الجيزة" };
+let _tsGovMap = null;
+function tsGovKey(v){
+    if(!_tsGovMap){
+        _tsGovMap = new Map(Object.entries(TS_GOV_ALIAS).map(([k, g]) => [_tsGovNorm(k), g]));
+        TS_GOVS.forEach(g => _tsGovMap.set(_tsGovNorm(g), g));
+    }
+    const raw = String(v || "").replace(/\s+/g, " ").trim();
+    if(!raw) return "";
+    return _tsGovMap.get(_tsGovNorm(raw)) || _tsGovMap.get(_tsGovNorm(raw.split("|")[0])) || raw;
+}
