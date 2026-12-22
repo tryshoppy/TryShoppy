@@ -94,6 +94,17 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .fpanel-in{padding:13px}
 .fgrp{margin-bottom:11px}
 .fgrp:last-child{margin-bottom:0}
+/* 📍 فلتر المحافظات — اختيار متعدد */
+.gov-f{border:1px solid var(--field-line);border-radius:11px;background:var(--field);overflow:hidden}
+.gov-f.has{border-color:var(--gold);background:var(--gold-wash)}
+.gov-f summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:46px;padding:10px 12px;font-weight:700;font-size:14px;cursor:pointer}
+.gov-f summary::-webkit-details-marker{display:none}
+.gov-f summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gov-f summary::after{content:"▼";font-size:10px;color:var(--ink-2);flex:none}
+.gov-f[open] summary::after{content:"▲"}
+.gov-list{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;max-height:230px;overflow-y:auto;padding:4px 10px 10px;border-top:1px solid var(--line);background:var(--panel)}
+.fgrp .gov-list label{display:flex;align-items:center;gap:8px;min-height:42px;margin:0;font-size:13.5px;font-weight:700;color:var(--ink);cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.fgrp .gov-list input[type="checkbox"]{width:19px;height:19px;min-height:0;flex:none;padding:0;margin:0;accent-color:var(--gold)}
 .fgrp>label{display:block;font-size:11.5px;font-weight:800;color:var(--ink-2);margin-bottom:5px}
 .fpanel input,.fpanel select{width:100%;padding:12px 13px;border:1px solid var(--field-line);border-radius:11px;background:var(--field);min-height:46px}
 .fpanel input:focus,.fpanel select:focus{border-color:var(--gold);background:#fff;outline:none;box-shadow:0 0 0 3px rgba(245,184,32,.15)}
@@ -405,6 +416,13 @@ body.sel-mode #cardsContainer{padding-bottom:90px}
         <label>الموظف</label>
         <select id="searchUser"><option value="">👤 كل الموظفين</option></select>
       </div>
+      <div class="fgrp">
+        <label>المحافظة</label>
+        <details class="gov-f" id="govFilter">
+          <summary><span id="govTxt">📍 كل المحافظات</span></summary>
+          <div class="gov-list" id="govList"></div>
+        </details>
+      </div>
       <button class="fbtn go" onclick="applyFilters();closeFilters()">🔍 بحث</button>
       <button class="fbtn ghost" onclick="clearFilters()">مسح الفلاتر</button>
     </div>
@@ -482,7 +500,7 @@ body.sel-mode #cardsContainer{padding-bottom:90px}
 </div>
 
 <script src="assets/config.js?v=20261017b"></script>
-<script src="assets/app.js?v=20261202c"></script>
+<script src="assets/app.js?v=20261223a"></script>
 <script>
 /* 📏 شريط الأدوات (.tools) بيلزق تحت الهيدر مباشرة بدل ما يتحط
    تحته وقت السكرول — بنحسب ارتفاع الهيدر الفعلي (بيتغيّر حسب
@@ -538,12 +556,31 @@ function clearFilters(){
   const aq=document.getElementById("arrivalQuick"); if(aq) aq.value="";
   document.getElementById("searchStatus").value="";
   document.getElementById("searchUser").value="";
+  document.querySelectorAll("#govList input:checked").forEach(i => { i.checked = false; });
+  document.getElementById("govFilter").open = false;
   applyFilters(); updateFilterCount();
+}
+/* 📍 المحافظات: مفيش حاجة متعلّمة = الكل. التوحيد (القاهره/القاهرة…) في tsGovKey — assets/app.js */
+function govPicksM(){ return [...document.querySelectorAll("#govList input:checked")].map(i => i.value); }
+function govSyncM(){
+  const p = govPicksM().map(v => v === "__none" ? "بدون محافظة" : v);
+  document.getElementById("govTxt").textContent = "📍 " + (p.length ? p.join("، ") : "كل المحافظات");
+  document.getElementById("govFilter").classList.toggle("has", p.length > 0);
+}
+function populateGovM(){
+  const keep = new Set(govPicksM());
+  const have = new Set(ordersData.filter(o => !isOpexM(o)).map(o => tsGovKey(o.governorate)));
+  const items = TS_GOVS.filter(g => have.has(g)).concat([...have].filter(g => g && !TS_GOVS.includes(g)).sort());
+  if(have.has("")) items.push("__none");
+  document.getElementById("govList").innerHTML = items.map(g =>
+    '<label><input type="checkbox" value="' + tsEscapeHtml(g) + '"' + (keep.has(g) ? ' checked' : '') + '><span>' +
+    (g === "__none" ? "بدون محافظة" : tsEscapeHtml(g)) + '</span></label>').join("");
+  govSyncM();
 }
 /** عدّاد الفلاتر النشطة — عشان تعرف إن فيه فلتر شغال حتى واللوحة مقفولة */
 function updateFilterCount(){
   const ids=["searchInput","searchArrival","dateFrom","dateTo","searchStatus","searchUser"];
-  const n=ids.filter(id=>{const el=document.getElementById(id); return el && el.value;}).length;
+  const n=ids.filter(id=>{const el=document.getElementById(id); return el && el.value;}).length + (govPicksM().length ? 1 : 0);
   const b=document.getElementById("fCount");
   if(n){ b.textContent=n; b.style.display=""; } else { b.style.display="none"; }
 }
@@ -610,6 +647,7 @@ async function loadData(){
       });
     }
 
+    populateGovM();           // 📍 فلتر المحافظات
     populateArrivalQuick();   // 📅 قايمة آخر 7 مواعيد وصول
     fillArrivalSuggestM();    // 📅 اقتراحات خانة الموعد في الكروت (بالشكل الموحّد O-27SEP2026)
     applyFilters();
@@ -1059,6 +1097,8 @@ function applyFilters(){
   const to = document.getElementById("dateTo").value;
   const status = document.getElementById("searchStatus").value;
   const userFilter = (document.getElementById("searchUser")?.value || "").trim().toLowerCase();
+  const govSet = new Set(govPicksM());
+  govSyncM();
 
   let filtered = ordersData.filter(o=>{
     const d = o.date || "";
@@ -1069,13 +1109,14 @@ function applyFilters(){
     const arrivalMatch = !searchArr || arrNormM(o.arrivaldate).includes(searchArr);
     const cleanOrder = String(o.order || "").toLowerCase().replace(/\s/g, "");
     const userMatch = !userFilter || (o.user || "").trim().toLowerCase() === userFilter;
+    const govMatch = !govSet.size || govSet.has(tsGovKey(o.governorate) || "__none");
 
     const searchPhone = normalizePhone(search);
     const searchMatch = (o.customerName||"").toLowerCase().includes(search) ||
                         (searchPhone !== "" && normalizePhone(o.phone).includes(searchPhone)) ||
                         cleanOrder.includes(search.replace(/\s/g, ""));
                       
-    return dateMatch && statusMatch && searchMatch && arrivalMatch && userMatch;
+    return dateMatch && statusMatch && searchMatch && arrivalMatch && userMatch && govMatch;
   });
 
    if(isGrouped){
