@@ -454,6 +454,13 @@ tbody tr.orow:hover td{background:#FFFBEB}
 .c-arr .arr-tag{white-space:normal;line-height:1.5}
 .arr-tag .paid,.ord-line .paid{display:inline-block;white-space:nowrap}
 .oid.grp-n{font-family:var(--f);font-weight:900;font-size:13px}
+/* ↔️ (23/12 هيثم) بيانات الطلب والعميل كلها على خط واحد يمين (الموبايل وأرقام الطلبات كانوا بيروحوا شمال الخانة)،
+   وخط فاصل بعرض الجدول كله بين كل عميل والتاني — separate عشان الخط يفضل ظاهر تحت عمود الإجراءات الثابت */
+.c-id,.c-cust,.c-cust>div,.c-id>div,.c-spec,.dims{text-align:right}
+.cphone,.cname,.caddr,.oid,.odate,.oid-list{margin-inline:0;padding-inline:0}
+.oid-list>div{white-space:nowrap}
+table{border-collapse:separate;border-spacing:0}
+#tableBody>tr>td{border-bottom:2px solid #C5D0E6;padding-block:13px}
 </style>
 <link rel="stylesheet" href="assets/staff-ui.css?v=20261124a">
 <!-- 🔑 جلسة موحّدة + إشعارات داخل الصفحة (لازم يتحمّل قبل أي سكريبت تاني) -->
@@ -1631,7 +1638,7 @@ function createRowHTML(o) {
 
         <td class="c-id">
             ${(Array.isArray(o.arrivals) && o.arrivals.length > 1)
-              ? `<div class="oid grp-n">👥 ${o.arrivals.length} طلبات</div><div class="oid-list" dir="ltr">${o.arrivals.map(a => tsEscapeHtml(a.order)).join(" · ")}</div>`
+              ? `<div class="oid grp-n">👥 ${o.arrivals.length} طلبات</div><div class="oid-list" dir="ltr">${o.arrivals.map(a => `<div>${tsEscapeHtml(a.order)}</div>`).join("")}</div>`
               : `<div class="oid">${safeOrder}</div>`}
             ${dayKeyD(o.date) ? `<div class="odate">${dayKeyD(o.date)}</div>` : ``}
         </td>
