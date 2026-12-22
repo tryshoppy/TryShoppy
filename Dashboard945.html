@@ -295,6 +295,8 @@ input[type=checkbox]{width:17px;height:17px;cursor:pointer;accent-color:var(--go
 .odate{font-family:var(--fm);font-size:11px;color:var(--ink-3);margin-top:3px}
 .cname{font-weight:800;font-size:13.5px}
 .cphone{font-family:var(--fm);font-size:11.5px;color:var(--ink-2);direction:ltr;text-align:start;margin-top:2px}
+/* 📍 المحافظة + العنوان بخط صغير تحت الموبايل — 3 سطور بحد أقصى، والعنوان كامل لما تقف عليه */
+.caddr{font-size:10.5px;line-height:1.5;color:var(--ink-2);min-width:150px;max-width:200px;margin-top:3px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:4px}
 .chip{font-family:var(--fm);font-size:11px;font-weight:600;padding:3px 8px;border-radius:7px;background:var(--blue-wash);color:var(--blue)}
 .dims{font-size:11.5px;color:var(--ink-2);max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1603,6 +1605,7 @@ function createRowHTML(o) {
     const safeOrderJs = tsJsAttr(printOrder);
     const safePhoneJs = tsJsAttr(printPhone);
     const safeCustomerName = tsEscapeHtml(o.customerName || "—");
+    const safeAddr = tsEscapeHtml([o.governorate, o.address].map(v => String(v || "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" — "));
     const safePhone = tsEscapeHtml(tsDisplayPhone(o.phone) || "");
     const safeDims = tsEscapeHtml(dims);
     const safeArrival = tsEscapeHtml(o.arrivaldate || '');
@@ -1621,6 +1624,7 @@ function createRowHTML(o) {
         <td class="c-cust">
             <div class="cname">${safeCustomerName}</div>
             <div class="cphone">${safePhone}</div>
+            ${safeAddr ? `<div class="caddr" dir="auto" title="${safeAddr}">📍 ${safeAddr}</div>` : ``}
         </td>
 
         <td class="c-spec">

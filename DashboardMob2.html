@@ -160,6 +160,8 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .oc-cust .lb{font-size:11.5px;font-weight:800;color:var(--ink-2)}
 .oc-cust .nm{font-weight:900;font-size:15px;margin-top:2px;word-break:break-word}
 .oc-cust .ph{font-family:var(--fm);font-size:13.5px;color:var(--blue);direction:ltr;display:inline-block;margin-top:4px;text-decoration:none;font-weight:700}
+/* 📍 المحافظة + العنوان بخط صغير جوه نفس الصندوق */
+.oc-cust .ad{font-size:11px;line-height:1.55;color:var(--ink-2);margin-top:5px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
 .oc-prod{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:10px;min-width:0}
 .oc-chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:11.5px;font-weight:800;padding:5px 10px;border-radius:9px;background:var(--blue-wash);color:var(--blue);font-family:var(--fm)}
@@ -773,6 +775,7 @@ const arriveLabel = notArrivedCount
     const safeOrderId = tsEscapeHtml(orderId);
     const safeCleanOrderIdJs = tsJsAttr(cleanOrderId);
     const safeCustomerName = tsEscapeHtml(o.customerName || "—");
+    const safeAddr = tsEscapeHtml([o.governorate, o.address].map(v => String(v || "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" — "));
     const safeStatus = tsEscapeHtml(o.status || 'Pending');
     const safeUser = tsEscapeHtml(o.user || '');
     const safeDims = tsEscapeHtml(dims);
@@ -825,6 +828,7 @@ const arriveLabel = notArrivedCount
           <div class="lb">👤 اسم العميل</div>
           <div class="nm">${safeCustomerName}</div>
           <a class="ph" href="tel:${tsToEnDigits(o.phone||'').replace(/\D/g,'')}">📞 ${tsEscapeHtml(formatPhone(o.phone))}</a>
+          ${safeAddr ? `<div class="ad" dir="auto" title="${safeAddr}">📍 ${safeAddr}</div>` : ''}
         </div>
         <div class="oc-prod">
           <div class="oc-chips">
