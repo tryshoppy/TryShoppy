@@ -895,17 +895,16 @@ function renderList(){
   // قايمة من المواعيد الفعلية، والمقارنة بعد التوحيد كابيتال
   if(arrivalF) items = items.filter(p => normArrival(p.arrivalDate) === normArrival(arrivalF));
 
-  // 🔝 اللي محتاج ردك (بانتظار موافقتك) دايمًا فوق، والأحدث فوق جوه
-  // نفس المجموعة (الـsort مستقر، فترتيب "الأحدث فوق" اللي عملناه
-  // فوق بيتحافظ عليه جوه كل مجموعة من غير كود إضافي)
-  // 🔝 اللي محتاج ردك دايمًا فوق (الأحدث إضافة فوق جواها). اللي
-  // اتأكد بالفعل بيترتب حسب وقت آخر تحديث فعلي (بيتحدّث تلقائي
-  // وقت ما تأكد الطلب) — آخر حاجة أكّدتها هي اللي تظهر فوق
+  /* 🆕 (هيثم 23/12) الأحدث دايمًا فوق، أيًا كانت حالته — مفيش
+     أي حالة (بانتظار/مؤكد/تم التسليم..) بتتقدّم على حالة تانية.
+     الترتيب بوقت الإضافة (createdDate)، ولو التاريخ مش مقروء
+     بنرجع لترتيب الشيت (الصف الأحدث تحت في الشيت = فوق هنا) */
+  const _order = new Map(allProducts.map((p, i) => [p, i]));
+  const _t = (p) => { const d = new Date(p.createdDate); return isNaN(d) ? null : d.getTime(); };
   items.sort((a, b) => {
-    const rankDiff = needsActionRank(a) - needsActionRank(b);
-    if(rankDiff !== 0) return rankDiff;
-    if(needsActionRank(a) === 1) return new Date(b.lastUpdated || 0) - new Date(a.lastUpdated || 0);
-    return 0;
+    const ta = _t(a), tb = _t(b);
+    if(ta !== null && tb !== null && ta !== tb) return tb - ta;
+    return _order.get(b) - _order.get(a);
   });
   lastRenderedItems = items;
 
@@ -926,11 +925,6 @@ function renderList(){
   renderProducts(items);
   renderQuickChips();    // الشرايح السريعة تفضل مزامنة مع الفلتر والأعداد
   renderArrivalFilter(); // قايمة آخر 7 مواعيد وصول تفضل محدّثة
-}
-
-// 0 = محتاج ردك دلوقتي (بانتظار موافقتك)، 1 = الباقي
-function needsActionRank(p){
-  return p.status === "PendingApproval" ? 0 : 1;
 }
 
 function renderProducts(items){
@@ -985,7 +979,10 @@ function renderProducts(items){
         <div class="meta-line">🔢 العدد: ${escapeHtml(p.quantity || 1)}</div>
         <div class="price-tag">💵 الإجمالي: ${fmtNum(p.finalEgp)} EGP</div>
         <div class="meta-line">📅 موعد الوصول: ${escapeHtml(normArrival(p.arrivalDate) || "—")}</div>
-        <div class="meta-line">💰 العربون: ${fmtNum(p.deposit)} EGP — المتبقي: ${Math.max(0, (parseFloat(p.finalEgp)||0) - (parseFloat(p.deposit)||0)).toLocaleString('en-US')} EGP</div>
+        ${/* 🆕 (هيثم 23/12) "المتبقي" اتشال من كارت الصنف — كان بيطرح العربون
+             بس ومش بيطرح الدفعات المسجلة على الموعد، فكان بيبان أكبر من
+             الحقيقي. المتبقي الصح في 💰 ملخص الدفعات وكارت "المتبقي عليك" */ ""}
+        ${(parseFloat(p.deposit)||0) > 0 ? `<div class="meta-line">💰 العربون: ${fmtNum(p.deposit)} EGP</div>` : ""}
         <button class="mini-btn btn-ghost" style="margin-top:8px;" onclick="reorderProduct('${jid}', this)">🔁 إعادة طلب نفس المنتج</button>`;
     }
 
@@ -1239,7 +1236,10 @@ function getArrivalBatches(){
     .map(b => {
       const paidFromPayments = b.payments.reduce((s,p)=> s + (parseFloat(p.deposit)||0), 0);
       const paid = b.paidFromProducts + paidFromPayments;
-      return Object.assign({}, b, { paidFromPayments, paid, remaining: b.total - paid });
+      // 🆕 (23/12) سجل الدفعات: الأحدث فوق
+      const payments = b.payments.slice().sort((x, y) =>
+        (new Date(y.createdDate).getTime() || 0) - (new Date(x.createdDate).getTime() || 0));
+      return Object.assign({}, b, { payments, paidFromPayments, paid, remaining: b.total - paid });
     })
     // ترتيب بالتاريخ الفعلي مش أبجدي (أبجديًا 3OCT بييجي قبل 27SEP)
     .sort((a,b) => {
@@ -1266,7 +1266,9 @@ function openPaymentsModal(){
       <div style="font-weight:900;color:var(--primary);margin-bottom:8px;">📅 ${escapeHtml(b.arrivalDate)}</div>
       <div class="meta-line">💰 الإجمالي: ${b.total.toLocaleString('en-US')} EGP</div>
       <div class="meta-line" style="color:var(--success);">✅ المدفوع: ${b.paid.toLocaleString('en-US')} EGP</div>
-      <div class="meta-line" style="color:var(--danger);font-weight:800;">⏳ المتبقي: ${b.remaining.toLocaleString('en-US')} EGP</div>
+      ${b.remaining < 0
+        ? `<div class="meta-line" style="color:var(--success);font-weight:800;">💚 مدفوع زيادة: ${(-b.remaining).toLocaleString('en-US')} EGP</div>`
+        : `<div class="meta-line" style="color:var(--danger);font-weight:800;">⏳ المتبقي: ${b.remaining.toLocaleString('en-US')} EGP</div>`}
       ${b.payments.length ? `
         <div style="margin-top:10px;border-top:1px dashed var(--border);padding-top:8px;">
           <div style="font-size:12px;color:var(--gray);font-weight:800;margin-bottom:6px;">سجل الدفعات:</div>
