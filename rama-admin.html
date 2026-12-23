@@ -755,18 +755,6 @@ const STATUS_META = {
   Delivered:{label:"Delivered 🎉",cls:"b-green"}, Rejected:{label:"❌ Rejected",cls:"b-red"}
 };
 
-// 0 = محتاج إجراء مني دلوقتي (تسعير/مراجعة عرض)، 1 = الباقي —
-// مستخدمة في الترتيب عشان اللي محتاج إجراء يفضل فوق دايمًا
-// 0 = لسه في انتظار (بانتظار السعر / بانتظار العميل / بانتظار
-// مراجعتي — أي حالة لسه معلّقة سواء الإجراء عليّ أنا أو على
-// العميل)، 1 = خلص إجراءها (مؤكد/تم الشراء/متأخر/تم التسليم/مرفوض)
-// — أول ما الحالة "تخلص" بتاخد مكانها العادي حسب وقتها زي أي
-// منتج تاني، مش فوق قوة
-function needsActionRank(p){
-  const pending = ["PendingPrice", "PendingApproval", "PendingReview"];
-  return pending.includes(p.status) ? 0 : 1;
-}
-
 function jumpToNeedsReview(){
   document.getElementById("searchInput").value = "";
   document.getElementById("filterArrival").value = "";
@@ -812,15 +800,16 @@ function renderList(){
   // "O-27SEP2026"، يعني فلتر موعد الوصول كان ميّت تمامًا
   if(arrivalF) items = items.filter(p => normArrival(p.arrivalDate) === normArrival(arrivalF));
 
-  // 🔝 اللي محتاج مني إجراء دايمًا فوق (الأحدث إضافة فوق جواها).
-  // اللي خلص إجراءه (مؤكد/تم الشراء/إلخ) بيترتب حسب وقت آخر تحديث
-  // فعلي (بيتحدّث تلقائي وقت ما العميل يأكد الطلب) — آخر حاجة
-  // اتأكدت هي اللي تظهر فوق، مش وقت إضافتها الأصلي
+  /* 🆕 (هيثم 23/12) الأحدث دايمًا فوق، أيًا كانت حالته — مفيش
+     أي حالة (بانتظار/مؤكد/تم التسليم..) بتتقدّم على حالة تانية.
+     الترتيب بوقت الإضافة (createdDate)، ولو التاريخ مش مقروء
+     بنرجع لترتيب الشيت (الصف الأحدث تحت في الشيت = فوق هنا) */
+  const _order = new Map(allProducts.map((p, i) => [p, i]));
+  const _t = (p) => { const d = new Date(p.createdDate); return isNaN(d) ? null : d.getTime(); };
   items.sort((a, b) => {
-    const rankDiff = needsActionRank(a) - needsActionRank(b);
-    if(rankDiff !== 0) return rankDiff;
-    if(needsActionRank(a) === 1) return new Date(b.lastUpdated || 0) - new Date(a.lastUpdated || 0);
-    return 0;
+    const ta = _t(a), tb = _t(b);
+    if(ta !== null && tb !== null && ta !== tb) return tb - ta;
+    return _order.get(b) - _order.get(a);
   });
   lastRenderedItems = items;
 
@@ -1040,7 +1029,21 @@ function clearSelection(){
 async function applyBulkStatus(){
   if(!selectedIds.size) return;
   const status = document.getElementById("bulkStatus").value;
-  if(!confirm(`هل تؤكد تغيير حالة ${selectedIds.size} منتج إلى "${status}"؟`)) return;
+  /* 🐞 (23/12) "تحديد الكل" كان بيلم منتجات لسه بانتظار السعر/العميل
+     أو مرفوضة، والتحديث الجماعي كان بيحوّلها Delivered/Confirmed
+     من غير سعر ولا موافقة عميل — والمرفوض كان بيرجع يدخل الإجماليات.
+     دلوقتي الجماعي بيشتغل على المؤكد بس، والباقي بيتساب زي ما هو */
+  const eligible = Array.from(selectedIds).filter(id => {
+    const p = allProducts.find(x => String(x.id) === String(id));
+    return p && RAMA_CONFIRMED.includes(p.status);
+  });
+  const skipped = selectedIds.size - eligible.length;
+  if(!eligible.length){
+    alert("المنتجات المحددة كلها لم تتأكد بعد (بانتظار سعر/عميل/مراجعة) أو مرفوضة — التحديث الجماعي يعمل على المؤكد فقط.");
+    return;
+  }
+  if(!confirm(`هل تؤكد تغيير حالة ${eligible.length} منتج إلى "${status}"؟`
+    + (skipped ? `\n\n⚠️ سيتم تخطي ${skipped} منتج غير مؤكد/مرفوض.` : ""))) return;
 
   const btn = document.querySelector('#bulkBar button.btn-success');
   setBtnLoading(btn, "جارٍ التحديث...");
@@ -1050,7 +1053,7 @@ async function applyBulkStatus(){
   // فاللي فشل كان بيتشال من التحديد وتضيع منك مين محتاج إعادة.
   // allSettled بتخلي كل منتج مستقل، والفاشلين بس بيفضلوا متحددين
   try{
-    const ids = Array.from(selectedIds);
+    const ids = eligible;
     const results = await Promise.allSettled(ids.map(id =>
       fetch(RMA_SCRIPT_URL, { method:"POST", body: JSON.stringify({ action:"updateStatus", staffToken:getStaffToken(), id, status }) })
         .then(r => r.json())
@@ -1296,6 +1299,17 @@ async function saveStatus(id){
   const quantity = qtyEl ? Math.max(1, parseInt(qtyEl.value) || 1) : undefined;
 
   const p = allProducts.find(x => String(x.id) === String(id));
+  // 🐞 (23/12) قاعدة ثابتة: الصنف الواحد مياخدش عربون أكبر من سعره.
+  // قبل كده كان ممكن تكتب عربون أكبر من الإجمالي فالمتبقي يطلع سالب
+  // ويقلّل "المتبقي تحصيله" في الكروت والدفعات من غير ما تاخد بالك
+  const unitEgp = p ? (parseFloat(p.staffEgp) || 0) : 0;
+  const totalEgp = unitEgp * (quantity || parseInt(p && p.quantity) || 1);
+  const depNum = parseFloat(deposit) || 0;
+  if(depNum < 0){ alert("العربون لا يمكن أن يكون بالسالب"); return; }
+  if(unitEgp > 0 && depNum > totalEgp){
+    alert(`العربون (${depNum.toLocaleString('en-US')}) أكبر من إجمالي الصنف (${totalEgp.toLocaleString('en-US')} EGP).\nلو العميل دفع زيادة، سجّلها كدفعة على موعد الوصول من 💰 الدفعات.`);
+    return;
+  }
   const btn = findActionBtn("saveStatus", id);
   setBtnLoading(btn, "جارٍ الحفظ...");
   try{
@@ -1683,7 +1697,10 @@ function getArrivalBatches(){
     .map(b => {
       const paidFromPayments = b.payments.reduce((s,p)=> s + (parseFloat(p.deposit)||0), 0);
       const paid = b.paidFromProducts + paidFromPayments;
-      return Object.assign({}, b, { paidFromPayments, paid, remaining: b.total - paid });
+      // 🆕 (23/12) سجل الدفعات: الأحدث فوق
+      const payments = b.payments.slice().sort((x, y) =>
+        (new Date(y.createdDate).getTime() || 0) - (new Date(x.createdDate).getTime() || 0));
+      return Object.assign({}, b, { payments, paidFromPayments, paid, remaining: b.total - paid });
     })
     // ترتيب بالتاريخ الفعلي مش أبجدي (أبجديًا 3OCT بييجي قبل 27SEP)
     .sort((a,b) => {
@@ -1711,7 +1728,9 @@ function openPaymentsModal(){
       <div style="font-weight:900;color:var(--primary);margin-bottom:8px;">📅 ${escapeHtml(b.arrivalDate)}</div>
       <div class="meta-line">💰 الإجمالي: ${b.total.toLocaleString('en-US')} EGP</div>
       <div class="meta-line" style="color:var(--success);">✅ المدفوع: ${b.paid.toLocaleString('en-US')} EGP</div>
-      <div class="meta-line" style="color:var(--danger);font-weight:800;">⏳ المتبقي: ${b.remaining.toLocaleString('en-US')} EGP</div>
+      ${b.remaining < 0
+        ? `<div class="meta-line" style="color:var(--success);font-weight:800;">💚 مدفوع زيادة: ${(-b.remaining).toLocaleString('en-US')} EGP</div>`
+        : `<div class="meta-line" style="color:var(--danger);font-weight:800;">⏳ المتبقي: ${b.remaining.toLocaleString('en-US')} EGP</div>`}
       <div class="row" style="margin-top:10px;">
         <input type="number" id="payAmount-${i}" placeholder="💵 مبلغ الدفعة">
         <input type="text" id="payNote-${i}" placeholder="📝 ملاحظة (اختياري)">
@@ -1752,6 +1771,9 @@ async function submitPayment(i, btn){
   const amount = parseFloat(amountEl.value);
   const note = noteEl ? noteEl.value.trim() : "";
   if(!amount || amount <= 0){ alert("اكتب مبلغًا صحيحًا"); return; }
+  // ⚠️ (23/12) دفعة أكبر من المتبقي على الموعد (غالبًا صفر زيادة بالغلط)
+  if(amount > Math.max(0, batch.remaining) &&
+     !confirm(`المبلغ ${amount.toLocaleString('en-US')} EGP أكبر من المتبقي على موعد ${batch.arrivalDate} (${Math.max(0, batch.remaining).toLocaleString('en-US')} EGP).\n\nهل تريد تسجيله رغم ذلك؟`)) return;
 
   setBtnLoading(btn, "جارٍ التسجيل...");
   try{
