@@ -1606,20 +1606,139 @@ function openInvoice(orderId) {
    أي حاجة، فزرار "طباعة / حفظ PDF" كان ميت. هنا الطباعة بتطبع الفاتورة بس
    (CSS الطباعة بيخفي الداشبورد)، ومن شاشة الطباعة في الآيفون: حفظ في الملفات
    أو مشاركة كـ PDF. Shadow DOM علشان ستايل الفاتورة مايبوظش الداشبورد. */
-function tsShowInvoice(html){
+/* 🧾 (23/12 هيثم) "طباعة / حفظ PDF" كان برضه ميت على الآيفون: window.print()
+   مابيعملش أي حاجة لما الصفحة مفتوحة كتطبيق من الشاشة الرئيسية أو جوه متصفح
+   تطبيق (واتساب / فيسبوك / جوجل) — مفيش خطأ ولا شاشة طباعة، فالفاتورة تفضل ثابتة.
+   الحل: الـ PDF بيتعمل جوه الصفحة نفسها (html2canvas + jsPDF) من غير طباعة، وبعدين
+   شاشة المشاركة في الآيفون (حفظ في الملفات / واتساب)، ولو مش متاحة → تنزيل مباشر.
+   الـ PDF بيتجهز في الخلفية أول ما الفاتورة تتفتح، علشان الضغطة تفتح المشاركة فورًا
+   (سفاري بيرفض المشاركة لو اتأخرت كتير بعد الضغطة). زرار 🖼️ صورة احتياطي:
+   مشاركة صورة، أو تظهر الصورة تضغط عليها مطوّل وتحفظها. الطباعة لسه موجودة للكمبيوتر. */
+let tsInv = null;
+let tsPdfLibsP = null;
+function tsLoadScript(src){
+  return new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = src; s.async = true;
+    s.onload = res; s.onerror = () => rej(new Error("تعذر تحميل " + src));
+    document.head.appendChild(s);
+  });
+}
+function tsPdfLibs(){
+  if (!tsPdfLibsP) {
+    tsPdfLibsP = Promise.all([
+      window.html2canvas ? 0 : tsLoadScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"),
+      (window.jspdf && window.jspdf.jsPDF) ? 0 : tsLoadScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js")
+    ]).catch(e => { tsPdfLibsP = null; throw e; });
+  }
+  return tsPdfLibsP;
+}
+/* بيرسم الفاتورة في iframe مخفي بعرض ثابت (نفس شكل الكمبيوتر) → صورة → PDF مقاس A4 */
+function tsRenderInvoice(html){
+  return tsPdfLibs().then(() => new Promise((res, rej) => {
+    const fr = document.createElement("iframe");
+    fr.setAttribute("aria-hidden", "true");
+    fr.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:1400px;border:0;pointer-events:none";
+    const done = (fn, v) => { try { fr.remove(); } catch (e) {} fn(v); };
+    fr.onload = () => {
+      const d = fr.contentDocument, el = d && d.querySelector(".inv");
+      if (!el) return done(rej, new Error("الفاتورة فاضية"));
+      (d.fonts && d.fonts.ready ? d.fonts.ready : Promise.resolve())
+        .then(() => window.html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }))
+        .then(cv => {
+          const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
+          const m = 8, pw = 210 - 2 * m, ph = 297 - 2 * m;
+          let w = pw, h = cv.height * pw / cv.width;
+          const img = cv.toDataURL("image/jpeg", 0.92);
+          if (h <= ph * 1.35) {               // صفحة واحدة (تصغير بسيط لو طويلة شوية)
+            if (h > ph) { w = w * ph / h; h = ph; }
+            pdf.addImage(img, "JPEG", (210 - w) / 2, m, w, h);
+          } else {                             // فاتورة طويلة جدًا → كذا صفحة
+            for (let y = 0, pg = 0; y < h; y += ph, pg++) {
+              if (pg) pdf.addPage();
+              pdf.addImage(img, "JPEG", m, m - y, w, h);
+              pdf.setFillColor(255, 255, 255); pdf.rect(0, 0, 210, m, "F"); pdf.rect(0, 297 - m, 210, m, "F");
+            }
+          }
+          cv.toBlob(png => done(res, { pdf: pdf.output("blob"), png }), "image/png");
+        })
+        .catch(e => done(rej, e));
+    };
+    fr.srcdoc = html;
+    document.body.appendChild(fr);
+  }));
+}
+function tsSaveBlob(blob, name){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+/* مشاركة الملف (آيفون/أندرويد) وإلا تنزيل. بيرجّع false لو مقدرش يعمل أي حاجة مضمونة */
+function tsShareOrSave(blob, name, type){
+  let file = null;
+  try { file = new File([blob], name, { type }); } catch (e) {}
+  if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    return navigator.share({ files: [file], title: name }).then(() => true, e => {
+      if (e && e.name === "AbortError") return true;   // المستخدم قفل شاشة المشاركة
+      tsSaveBlob(blob, name); return true;
+    });
+  }
+  tsSaveBlob(blob, name);
+  return Promise.resolve(true);
+}
+function tsInvBtn(id){ return tsInv && tsInv.root.getElementById(id); }
+function tsInvoiceFile(kind){
+  if (!tsInv) return;
+  const btn = tsInvBtn(kind === "png" ? "invImg" : "invPdf");
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = "⏳ " + (tsInv.en ? "Preparing..." : "جاري التجهيز...");
+  const cur = tsInv;
+  if (!cur.renderP) cur.renderP = tsRenderInvoice(cur.html);
+  cur.renderP.then(r => {
+    if (kind === "png") {
+      // الصورة بتظهر تحت الأزرار كمان — لو المشاركة/التنزيل مش مدعومين: ضغطة مطوّلة ← حفظ الصورة
+      const box = cur.root.getElementById("invImgBox");
+      if (box && !box.firstChild) {
+        const im = document.createElement("img"); im.src = URL.createObjectURL(r.png); im.alt = cur.name;
+        im.style.cssText = "width:100%;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.12)";
+        const hint = document.createElement("div"); hint.className = "hint";
+        hint.textContent = cur.en ? "Tip: long-press the image → Save to Photos" : "💡 لو مفيش حاجة حصلت: اضغط على الصورة ضغطة طويلة ← حفظ في الصور";
+        box.append(hint, im);
+      }
+      return tsShareOrSave(r.png, cur.name + ".png", "image/png");
+    }
+    return tsShareOrSave(r.pdf, cur.name + ".pdf", "application/pdf");
+  }).catch(err => {
+    cur.renderP = null;
+    alert((cur.en ? "Couldn't create the file. Check the internet and try again.\n" : "❌ تعذر تجهيز الملف — اتأكد من النت وجرب تاني.\n") + (err && err.message || err));
+  }).finally(() => { btn.disabled = false; btn.textContent = label; });
+}
+function tsCloseInvoice(){ const h = document.getElementById("invHost"); if (h) h.remove(); tsInv = null; }
+
+function tsShowInvoice(html, name, en){
   const style = (html.match(/<style>([\s\S]*?)<\/style>/) || [, ""])[1].replace(/\bbody\{/g, ".pg{");
   const body  = (html.match(/<body>([\s\S]*?)<\/body>/) || [, ""])[1];
   const dir   = (html.match(/<html dir="(\w+)"/) || [, "rtl"])[1];
-  const old = document.getElementById("invHost"); if (old) old.remove();
+  tsCloseInvoice();
   if (!document.getElementById("invPrintCss")) {
     const st = document.createElement("style"); st.id = "invPrintCss";
-    st.textContent = "#invHost{position:fixed;inset:0;z-index:99999;overflow:auto;background:#EEF1F7}" +
+    st.textContent = "#invHost{position:fixed;inset:0;z-index:99999;overflow:auto;-webkit-overflow-scrolling:touch;background:#EEF1F7}" +
       "@media print{html,body{background:#fff!important}body>*:not(#invHost){display:none!important}#invHost{position:static;overflow:visible;background:#fff}}";
     document.head.appendChild(st);
   }
   const host = document.createElement("div"); host.id = "invHost";
-  host.attachShadow({ mode: "open" }).innerHTML = "<style>" + style + "</style><div class='pg' dir='" + dir + "'>" + body + "</div>";
+  const root = host.attachShadow({ mode: "open" });
+  root.innerHTML = "<style>" + style + "</style><div class='pg' dir='" + dir + "'>" + body + "</div>";
   document.body.appendChild(host);
+  tsInv = { html, name: name || "invoice", en: !!en, root, renderP: null };
+  // ربط الأزرار بـ addEventListener بدل onclick جوه الـ HTML
+  root.getElementById("invPdf").addEventListener("click", () => tsInvoiceFile("pdf"));
+  root.getElementById("invImg").addEventListener("click", () => tsInvoiceFile("png"));
+  root.getElementById("invPrint").addEventListener("click", () => window.print());
+  root.getElementById("invClose").addEventListener("click", tsCloseInvoice);
+  // تجهيز الملف في الخلفية من دلوقتي
+  const cur = tsInv;
+  setTimeout(() => { if (tsInv === cur && !cur.renderP) cur.renderP = tsRenderInvoice(html); cur.renderP && cur.renderP.catch(() => { cur.renderP = null; }); }, 50);
 }
 
 function generateInvoice(order){
@@ -1672,9 +1791,12 @@ function generateInvoice(order){
   .bar{max-width:760px;margin:0 auto 12px;display:flex;gap:8px;justify-content:center}
   .bar button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:900;cursor:pointer;background:#F9C22E;color:#2D3250}
   .bar button.sec{background:#fff;border:1px solid #CBD5E1}
-  @media print{body{background:#fff;padding:0}.bar{display:none}.inv{box-shadow:none;border-radius:0}}
+  .bar{flex-wrap:wrap} .bar button:disabled{opacity:.6}
+  .imgbox{max-width:760px;margin:0 auto}.imgbox:empty{display:none}.imgbox .hint{font-size:12.5px;font-weight:700;color:#475569;text-align:center;margin:0 0 8px}
+  @media print{body{background:#fff;padding:0}.bar,.imgbox{display:none}.inv{box-shadow:none;border-radius:0}}
 </style></head><body>
-<div class="bar"><button onclick="window.print()">🖨️ ${L("طباعة / حفظ PDF", "Print / Save PDF")}</button> <button class="sec" onclick="document.getElementById('invHost').remove()">✕ ${L("إغلاق", "Close")}</button></div>
+<div class="bar"><button id="invPdf">📄 ${L("حفظ / مشاركة PDF", "Save / Share PDF")}</button><button id="invImg" class="sec">🖼️ ${L("صورة", "Image")}</button><button id="invPrint" class="sec">🖨️ ${L("طباعة", "Print")}</button><button id="invClose" class="sec">✕ ${L("إغلاق", "Close")}</button></div>
+<div id="invImgBox" class="imgbox"></div>
 <div class="inv">
   <div class="top">
     <div><div class="brand">TRY SHOPPY</div><small>Zahraa Maadi Cairo Egypt<br><span dir="ltr">201094112666</span></small></div>
@@ -1698,7 +1820,7 @@ function generateInvoice(order){
     <div class="note"><div dir="ltr">Total for personal imported items: <b>${Math.round(sub).toLocaleString("en-US")} EGP</b></div><div>${L("شكرًا لتعاملك مع", "Thank you for shopping with")} <span dir="ltr">Try Shoppy</span> 🌟</div></div>
   </div>
 </div>
-</body></html>`);
+</body></html>`, invNo.replace(/[^\w.-]+/g, "_"), en);
 }
 function groupLockMsg(){
   alert("⚠️ تم تفعيل التجميع\n\n✋ لا يمكن إتمام هذه العملية أثناء التجميع\nيُرجى الضغط على زر «إلغاء التجميع» أعلى الصفحة أولًا");
