@@ -2209,6 +2209,16 @@ function shipWho(bk, c){
     (shipRows(c, bk).some(o => String(o.status).trim() !== HOLD) ? '<option value="__done">✅ تم التسليم</option>' : '') + '</select>';
   return tag + (c ? sel : '');
 }
+/* ⬆️ (23 ديسمبر — هيثم) المسلَّم يطلع فوق في الشحنة — أحدث تسليم أول واحد.
+   وقت التسليم من السيرفر (تقرير الشحنات: deliveredAt)، ولو مش موجود لسه
+   بنستخدم الوقت اللي الجهاز شافه فيه بيتقفل (s.doneAt). */
+function nowStamp(){ const d = new Date(), p = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()); }
+function stopDoneAt(bk, s){
+  const src = isAdminUser() ? REP : MYREP, nm = normName(s.name);
+  let t = "";
+  (src || []).forEach(x => { if(x.status === "Delivered" && x.deliveredAt && batchKey(x.arrivaldate) === bk && normName(x.customerName) === nm && String(x.deliveredAt) > t) t = String(x.deliveredAt); });
+  return t || s.doneAt || "";
+}
 function renderRoute(){
   const box = document.getElementById("routeBox");
   if(!box || !SHIP) return;
@@ -2227,8 +2237,22 @@ function renderRoute(){
   box.innerHTML = bks.map(bk => {
     const sh = SHIP.ships[bk], A = tsJsAttr(bk);
     const live = sh.stops.map(s => routeLive(bk, s));
+    if(ROWS_LOADED){
+      let stamp = false;
+      sh.stops.forEach((s, i) => {
+        if(!live[i].done){ if(!s.wasOpen || s.doneAt){ s.wasOpen = 1; delete s.doneAt; stamp = true; } }
+        else if(s.wasOpen && !s.doneAt){ s.doneAt = nowStamp(); stamp = true; }
+      });
+      if(stamp) routeSave();
+    }
     const doneN = live.filter(l => l.done).length;
     const next = live.findIndex(l => !l.done && !l.hold);
+    // المسلَّم فوق (أحدث تسليم أول)، وبعده الباقي بنفس ترتيب الخط
+    const doneT = {};
+    sh.stops.forEach((s, i) => { if(live[i].done) doneT[i] = stopDoneAt(bk, s); });
+    const ord = sh.stops.map((s, i) => i).filter(i => live[i].done).sort((a, b) => String(doneT[b]).localeCompare(String(doneT[a])) || b - a)
+      .concat(sh.stops.map((s, i) => i).filter(i => !live[i].done));
+    const num = {}; let nn = 0; ord.forEach(i => { if(!live[i].done) num[i] = ++nn; });
     const unsureN = sh.stops.filter((s, i) => !live[i].done && !stopOut(s) && !routeSure(s)).length;
     const open = SHIP.open[bk] === true;
     const badN = live.filter(l => !l.done && l.c && rowsBad(l.c.rows.filter(o => batchKey(o.arrivaldate) === bk))).length;
@@ -2253,8 +2277,8 @@ function renderRoute(){
     const FILT = ADMIN && RT_F[bk] && (RT_F[bk].who || RT_F[bk].st);
     const shownN = FILT ? sh.stops.filter((s, i) => stopPass(bk, s, live[i])).length : sh.stops.length;
     if(FILT) h += '<div class="rt-hint" style="margin:0 0 8px">🔎 معروض ' + shownN + ' من ' + sh.stops.length + '</div>';
-    h += sh.stops.map((s, i) => {
-      const l = live[i], inf = routeInfo(s), K = tsJsAttr(s.key);
+    h += ord.map(i => {
+      const s = sh.stops[i], l = live[i], inf = routeInfo(s), K = tsJsAttr(s.key);
       if(FILT && !stopPass(bk, s, l)) return '';
       const OUT = stopOut(s);
       const sure = OUT || inf.conf === "ok" || inf.conf === "manual";
@@ -2262,7 +2286,7 @@ function renderRoute(){
       const bRow = !l.done && l.c ? l.c.rows.find(o => batchKey(o.arrivaldate) === bk && o.status !== "Delivered" && awbBad(o.awbStatus)) : null;
       const showSel = !l.done && !OUT && (!sure || ROUTE_EDIT === bk + "|" + s.key);
       return '<div class="stop' + (l.done ? ' done' : l.hold ? ' hold' : '') + (bRow ? ' arx-bad' : '') + (i === next ? ' next' : '') + (!sure && !l.done ? ' unsure' : '') + '">' +
-        '<span class="n">' + (l.done ? '✓' : i + 1) + '</span>' +
+        '<span class="n">' + (l.done ? '✓' : num[i]) + '</span>' +
         '<div class="stop-b">' +
           (l.done ? '' : '<div class="stop-area">' + (OUT ? '<span class="area" style="background:#EEF2FF;color:#3730A3">🌍 ' + tsEscapeHtml(s.gov || "محافظة تانية") + '</span>' : routeAreaTag(inf, sure ? 'routeEditArea(\'' + A + '\',\'' + K + '\')' : '')) + '</div>') +
           '<div class="stop-nm" onclick="routeOpen(\'' + A + '\',\'' + K + '\')">' + tsEscapeHtml(s.name || "(بدون اسم)") + '</div>' +
