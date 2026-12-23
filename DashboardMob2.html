@@ -66,11 +66,26 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
    ارتفاع الهيدر الفعلي، بيتحسب بجافاسكريبت في --hdr-h). */
 .tools{position:sticky;top:var(--hdr-h, 64px);z-index:30;background:var(--paper);padding:10px 14px 8px;display:flex;flex-wrap:wrap;gap:8px}
 /* 🔎 (23/12 هيثم) بحث سريع ظاهر علطول — بأي حاجة في الطلب */
-.qs{flex:0 0 100%;position:relative}
-.qs input{width:100%;box-sizing:border-box;padding:12px 40px 12px 14px;border-radius:12px;border:2px solid var(--line);background:#fff;font:inherit;font-size:15px;font-weight:700;color:var(--ink);min-height:46px}
+.qs{flex:0 0 100%;position:relative;display:flex;gap:8px;align-items:stretch}
+.qs-in{position:relative;flex:1;min-width:0}
+.qs input{width:100%;box-sizing:border-box;padding:12px 14px 12px 42px;border-radius:12px;border:2px solid var(--line);background:#fff;font:inherit;font-size:15px;font-weight:700;color:var(--ink);min-height:46px}
 .qs input:focus{outline:none;border-color:var(--gold)}
-.qs button{position:absolute;left:6px;top:50%;transform:translateY(-50%);border:0;background:var(--line-2);color:var(--ink-2);width:30px;height:30px;border-radius:50%;font-size:14px;cursor:pointer;display:none}
-.qs.has button{display:block}
+.qs input::-webkit-search-cancel-button{display:none}
+.qs .qs-x{position:absolute;left:7px;top:50%;transform:translateY(-50%);border:0;background:var(--line-2);color:var(--ink-2);width:30px;height:30px;border-radius:50%;font-size:14px;cursor:pointer;display:none}
+.qs.has .qs-x{display:block}
+.qs .qs-go{flex:none;border:2px solid var(--navy);background:var(--navy);color:#fff;border-radius:12px;padding:0 16px;font:inherit;font-weight:900;font-size:14px;cursor:pointer;min-height:46px;box-shadow:0 3px 10px rgba(15,27,51,.18)}
+.qs .qs-go:active{transform:scale(.97)}
+/* 💡 اقتراحات أثناء الكتابة */
+.qs-sug{display:none;position:absolute;top:calc(100% + 4px);right:0;left:0;z-index:60;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(15,27,51,.18);max-height:min(60vh,380px);overflow-y:auto}
+.qs-sug.open{display:block}
+.qs-sug button{display:flex;width:100%;align-items:center;gap:10px;text-align:right;border:0;border-bottom:1px solid var(--line-2);background:none;padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer;min-height:48px}
+.qs-sug button:last-child{border-bottom:0}
+.qs-sug button:active,.qs-sug button.act{background:var(--line-2)}
+.qs-sug .ic{flex:none;font-size:16px}
+.qs-sug .tx{flex:1;min-width:0;font-weight:800;font-size:14px;overflow-wrap:anywhere;line-height:1.4}
+.qs-sug .tx small{display:block;font-weight:600;font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis}
+.qs-sug .ct{flex:none;font-size:11.5px;font-weight:800;color:var(--ink-2);background:var(--line-2);border-radius:20px;padding:2px 8px}
+.qs-sug mark{background:#FEF3C7;color:inherit;border-radius:3px}
 /* 🎨 أزرار الفلاتر والتجميع — بارزة: الفلاتر دهبي (أهم أداة)، والتجميع كحلي */
 .tool{flex:1;padding:11px;border-radius:12px;border:2px solid var(--navy);background:var(--navy);color:#fff;box-shadow:0 3px 10px rgba(15,27,51,.18);font-weight:900;font-size:13.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;transition:transform .08s}
 .tool:active{transform:scale(.98)}
@@ -377,7 +392,7 @@ body.sel-mode #cardsContainer{padding-bottom:90px}
   </header>
 
   <div class="tools">
-    <div class="qs" id="qsBox"><input id="quickSearch" type="search" inputmode="search" autocomplete="off" placeholder="🔎 ابحث بأي حاجة: اسم، تليفون، رقم طلب، لينك، حالة، عنوان، شحنة…" oninput="quickSearchInput()"><button type="button" onclick="quickSearchClear()" aria-label="مسح">✕</button></div>
+    <div class="qs" id="qsBox"><div class="qs-in"><input id="quickSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="🔎 ابحث بأي حاجة: اسم، تليفون، رقم طلب، لينك، حالة…" oninput="quickSearchInput()" onfocus="qsSugRender()" onkeydown="qsKey(event)"><button type="button" class="qs-x" onclick="quickSearchClear()" aria-label="مسح">✕</button><div class="qs-sug" id="qsSug"></div></div><button type="button" class="qs-go" onclick="quickSearchGo()">🔍 بحث</button></div>
     <button class="tool" id="filterToggle" onclick="toggleFilters()">⚙️ الفلاتر <span class="n" id="fCount" style="display:none">0</span></button>
     <button class="tool" id="groupToggle" onclick="toggleGrouping()">👥 تجميع</button>
     <!-- ☑️ (16/12 هيثم) تحديد طلبات من أكتر من عميل وإرسالها في رسالة واحدة لجروب الطلبات للشراء -->
@@ -1116,10 +1131,83 @@ let QS_T = null;
 function quickSearchInput(){
   document.getElementById("qsBox").classList.toggle("has", !!document.getElementById("quickSearch").value);
   clearTimeout(QS_T); QS_T = setTimeout(applyFilters, 180);
+  qsSugRender();
 }
 function quickSearchClear(){
   const el = document.getElementById("quickSearch"); el.value = ""; quickSearchInput(); clearTimeout(QS_T); applyFilters(); el.focus();
 }
+/** 🔍 زرار البحث (وEnter): يطبّق فورًا، يقفل الاقتراحات والكيبورد */
+function quickSearchGo(){
+  clearTimeout(QS_T); qsSugClose(); applyFilters();
+  document.getElementById("quickSearch").blur();
+}
+/* 💡 الاقتراحات: عملاء (اسم + تليفون)، أرقام طلبات، مواعيد وصول، حالات — من الطلبات المحمّلة */
+let QS_SUGS = [], QS_ACT = -1;
+function qsSugClose(){ const b = document.getElementById("qsSug"); if(b){ b.className = "qs-sug"; b.innerHTML = ""; } QS_SUGS = []; QS_ACT = -1; }
+function qsHi(txt, toks){
+  let h = tsEscapeHtml(txt);
+  const n = qsNorm(txt);
+  const t = toks.find(t => n.indexOf(t) !== -1);
+  if(t && n.length === String(txt).length){ const i = n.indexOf(t); h = tsEscapeHtml(txt.slice(0, i)) + '<mark>' + tsEscapeHtml(txt.slice(i, i + t.length)) + '</mark>' + tsEscapeHtml(txt.slice(i + t.length)); }
+  return h;
+}
+function qsSugBuild(q){
+  const toks = qsNorm(q).split(/\s+/).filter(Boolean);
+  if(!toks.length || !Array.isArray(ordersData)) return [];
+  const all = t => toks.every(k => t.indexOf(k) !== -1 || t.replace(/\s/g, "").indexOf(k) !== -1);
+  const digits = toks.filter(t => /^\d{3,}$/.test(t));
+  const cust = {}, ord = [], arr = {}, st = {};
+  ordersData.forEach(o => {
+    if(isOpexM(o)) return;
+    const nm = String(o.customerName || "").trim(), ph = normalizePhone(o.phone || "");
+    const hayC = qsNorm(nm) + " " + ph + " " + qsNorm(o.phone || "");
+    if(nm && (all(hayC) || (digits.length && digits.every(d => ph.indexOf(normalizePhone(d)) !== -1 && normalizePhone(d) !== "")))){
+      const k = qsNorm(nm) + "|" + ph;
+      (cust[k] = cust[k] || { kind: "c", label: nm, sub: o.phone || "", val: nm, n: 0, open: 0 }).n++;
+      if(!tsIsClosedStatus(o.status)) cust[k].open++;
+    }
+    const on = String(o.order || "").trim();
+    if(on && all(qsNorm(on))) ord.push({ kind: "o", label: on, sub: [nm, o.status].filter(Boolean).join(" · "), val: on });
+    const ad = String(o.arrivaldate || "").trim();
+    if(ad && all(qsNorm(ad))) (arr[ad] = arr[ad] || { kind: "a", label: ad, sub: "موعد وصول", val: ad, n: 0 }).n++;
+    const s = String(o.status || "").trim();
+    if(s && all(qsNorm(s))) (st[s] = st[s] || { kind: "s", label: s, sub: "حالة", val: s, n: 0 }).n++;
+  });
+  const starts = x => toks.some(t => qsNorm(x.label).indexOf(t) === 0) ? 0 : 1;
+  const cs = Object.values(cust).sort((a, b) => starts(a) - starts(b) || b.open - a.open || b.n - a.n).slice(0, 6);
+  const os = ord.sort((a, b) => starts(a) - starts(b)).slice(0, 4);
+  return cs.concat(os, Object.values(arr).slice(0, 3), Object.values(st).slice(0, 2)).slice(0, 10);
+}
+function qsSugRender(){
+  const el = document.getElementById("quickSearch"), box = document.getElementById("qsSug");
+  if(!el || !box) return;
+  const q = el.value.trim();
+  QS_SUGS = q.length >= 2 ? qsSugBuild(q) : []; QS_ACT = -1;
+  if(!QS_SUGS.length){ box.className = "qs-sug"; box.innerHTML = ""; return; }
+  const toks = qsNorm(q).split(/\s+/).filter(Boolean);
+  const IC = { c: "👤", o: "🧾", a: "📅", s: "🏷️" };
+  box.innerHTML = QS_SUGS.map((x, i) =>
+    '<button type="button" onmousedown="event.preventDefault()" onclick="qsPick(' + i + ')"><span class="ic">' + IC[x.kind] + '</span>' +
+    '<span class="tx">' + qsHi(x.label, toks) + (x.sub ? '<small>' + tsEscapeHtml(x.sub) + '</small>' : '') + '</span>' +
+    (x.n ? '<span class="ct">' + x.n + ' طلب' + (x.kind === "c" && x.open ? ' · ' + x.open + ' مفتوح' : '') + '</span>' : '') + '</button>').join("");
+  box.className = "qs-sug open";
+}
+function qsPick(i){
+  const x = QS_SUGS[i]; if(!x) return;
+  const el = document.getElementById("quickSearch");
+  el.value = x.val; document.getElementById("qsBox").classList.add("has");
+  quickSearchGo();
+}
+function qsKey(e){
+  if(e.key === "Enter"){ e.preventDefault(); if(QS_ACT >= 0) qsPick(QS_ACT); else quickSearchGo(); return; }
+  if(e.key === "Escape"){ qsSugClose(); return; }
+  if((e.key === "ArrowDown" || e.key === "ArrowUp") && QS_SUGS.length){
+    e.preventDefault();
+    QS_ACT = (QS_ACT + (e.key === "ArrowDown" ? 1 : -1) + QS_SUGS.length) % QS_SUGS.length;
+    document.querySelectorAll("#qsSug button").forEach((b, i) => b.classList.toggle("act", i === QS_ACT));
+  }
+}
+document.addEventListener("click", e => { if(!e.target.closest || !e.target.closest("#qsBox")) qsSugClose(); });
 function applyFilters(){
   const search = document.getElementById("searchInput").value.toLowerCase();
   const qsToks = qsNorm((document.getElementById("quickSearch") || {}).value || "").split(/\s+/).filter(Boolean);
