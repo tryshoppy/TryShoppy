@@ -176,6 +176,10 @@ button,input,select{font:inherit;color:inherit}
 .rt-cfg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 .rt-cfg label{font-size:11.5px;font-weight:900;color:var(--ink-2)}
 .rt-cfg input,.rt-cfg select{width:100%;margin-top:4px;padding:10px;border:1.5px solid var(--line);border-radius:11px;background:#FBFCFE;font-size:14px;font-weight:700}
+.rt-done{margin-bottom:8px}
+.rt-done-h{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1.5px solid #B7E4D3;background:var(--ok-wash);color:var(--ok);font-weight:900;font-size:14px;border-radius:12px;padding:10px 13px;cursor:pointer;font-family:inherit}
+.rt-done-h span{font-size:12px;color:var(--ink-2)}
+.rt-done.open .rt-done-h{margin-bottom:8px}
 .rt-hint{font-size:12px;font-weight:800;color:var(--ink-2);background:var(--gold-wash);border-radius:11px;padding:9px 11px;margin-bottom:10px;line-height:1.6}
 .stop{display:flex;align-items:center;gap:9px;padding:10px 4px;border-top:1px solid var(--line-2)}
 .stop:first-of-type{border-top:0}
@@ -2290,6 +2294,8 @@ function shipAutoClear(){
   });
   if(changed) routeSave();
 }
+let SHIP_DONE_OPEN = {};   // المسلَّم مقفول افتراضيًا عند المندوب (مش بيتحفظ)
+function routeDoneToggle(bk){ SHIP_DONE_OPEN[bk] = !SHIP_DONE_OPEN[bk]; renderRoute(); }
 function renderRoute(){
   const box = document.getElementById("routeBox");
   if(!box || !SHIP) return;
@@ -2351,7 +2357,7 @@ function renderRoute(){
     const FILT = ADMIN && RT_F[bk] && (RT_F[bk].who || RT_F[bk].st);
     const shownN = FILT ? sh.stops.filter((s, i) => stopPass(bk, s, live[i])).length : sh.stops.length;
     if(FILT) h += '<div class="rt-hint" style="margin:0 0 8px">🔎 معروض ' + shownN + ' من ' + sh.stops.length + '</div>';
-    h += ord.map(i => {
+    const parts = ord.map(i => {
       const s = sh.stops[i], l = live[i], inf = routeInfo(s), K = tsJsAttr(s.key);
       if(FILT && !stopPass(bk, s, l)) return '';
       const OUT = stopOut(s);
@@ -2372,7 +2378,16 @@ function renderRoute(){
         '</div>' +
         '<div class="stop-x"><button onclick="' + (l.done ? 'routeDelDone' : 'routeHide') + '(\'' + A + '\',\'' + K + '\')" aria-label="شيل من عندي" title="شيل من عندي">✕</button></div>' +
       '</div>';
-    }).join("");
+    });
+    /* 📁 (23 ديسمبر — هيثم) عند المندوب: المسلَّم يتطوي في سطر واحد فوق "✅ اتسلّم N"
+       — يفتحه لما يحتاجه (أحدث تسليم أول). الأدمن زي ما هو. */
+    const doneIdx = ord.filter(i => live[i].done && parts[ord.indexOf(i)]);
+    if(!ADMIN && doneIdx.length){
+      const dOpen = !!SHIP_DONE_OPEN[bk];
+      h += '<div class="rt-done' + (dOpen ? ' open' : '') + '"><button type="button" class="rt-done-h" onclick="routeDoneToggle(\'' + A + '\')">✅ اتسلّم ' + doneIdx.length + '<span>' + (dOpen ? '▲ اقفل' : '▼ اعرض') + '</span></button>' +
+        (dOpen ? ord.map((i, k) => live[i].done ? parts[k] : '').join("") : '') + '</div>' +
+        ord.map((i, k) => live[i].done ? '' : parts[k]).join("");
+    } else h += parts.join("");
     const legs = routeMapsLegs(bk);
     h += '<div class="rt-acts">' +
       legs.map(lg => '<a class="btn sm nav" style="text-decoration:none" href="' + tsSafeHref(lg.url) + '" target="_blank" rel="noopener">🧭 افتح في Google Maps' +
