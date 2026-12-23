@@ -979,7 +979,10 @@ function renderProducts(items){
         <div class="meta-line">🔢 العدد: ${escapeHtml(p.quantity || 1)}</div>
         <div class="price-tag">💵 الإجمالي: ${fmtNum(p.finalEgp)} EGP</div>
         <div class="meta-line">📅 موعد الوصول: ${escapeHtml(normArrival(p.arrivalDate) || "—")}</div>
-        <div class="meta-line">💰 العربون: ${fmtNum(p.deposit)} EGP — المتبقي: ${Math.max(0, (parseFloat(p.finalEgp)||0) - (parseFloat(p.deposit)||0)).toLocaleString('en-US')} EGP</div>
+        ${/* 🆕 (هيثم 23/12) "المتبقي" اتشال من كارت الصنف — كان بيطرح العربون
+             بس ومش بيطرح الدفعات المسجلة على الموعد، فكان بيبان أكبر من
+             الحقيقي. المتبقي الصح في 💰 ملخص الدفعات وكارت "المتبقي عليك" */ ""}
+        ${(parseFloat(p.deposit)||0) > 0 ? `<div class="meta-line">💰 العربون: ${fmtNum(p.deposit)} EGP</div>` : ""}
         <button class="mini-btn btn-ghost" style="margin-top:8px;" onclick="reorderProduct('${jid}', this)">🔁 إعادة طلب نفس المنتج</button>`;
     }
 
