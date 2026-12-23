@@ -557,6 +557,32 @@ function setRows(d){
 }
 
 /* ═══════════ البحث ═══════════ */
+/* ✅ (23 ديسمبر — هيثم) البحث بيلاقي كمان العملاء اللي اتسلّموا — بس اللي كانوا
+   متوزّعين على المندوب ده (MYREP من السيرفر = طلباته هو بس؛ الأدمن: REP كله).
+   السيرفر مابيبعتش رقم/عنوان للمسلَّم، فبناخدهم من محطات الشحنة المحفوظة لو موجودين. */
+function deliveredPool(){
+  const src = isAdminUser() ? REP : MYREP;
+  if(!src) return [];
+  const byName = {}, haveOpen = {};
+  CUSTOMERS.forEach(c => { haveOpen[c.nName] = c; });
+  src.forEach(x => {
+    if(String(x.status).trim() !== "Delivered") return;
+    const nm = normName(x.customerName); if(!nm) return;
+    const d = { order: x.order, arrivaldate: x.arrivaldate, deliveredAt: x.deliveredAt || "", deliveredBy: x.deliveredBy || "", collections: x.collections || [] };
+    if(haveOpen[nm]){ const c = haveOpen[nm]; c.delivered = c.delivered || []; if(!c.delivered.some(y => y.order === d.order)) c.delivered.push(d); return; }
+    const c = byName[nm] = byName[nm] || { key: "name:" + nm, name: String(x.customerName || "").trim(), phone: "", gov: "", addr: "", rows: [], active: 0, last: 0, nName: nm, nPhone: "", delivered: [] };
+    c.delivered.push(d);
+    c.last = Math.max(c.last, stampMs(d.deliveredAt));
+  });
+  // رقم/عنوان من محطات الشحنات المحفوظة على الجهاز (لو العميل كان فيها وهو مفتوح)
+  Object.values(byName).forEach(c => {
+    Object.values((SHIP && SHIP.ships) || {}).forEach(sh => sh.stops.forEach(st => {
+      if(normName(st.name) === c.nName){ ["phone", "addr", "gov"].forEach(f => { if(!c[f] && st[f]) c[f] = st[f]; }); }
+    }));
+    c.nPhone = normPhone(c.phone);
+  });
+  return Object.values(byName);
+}
 function search(q){
   const raw = q.trim();
   if(raw.length < 2) return [];
@@ -565,7 +591,7 @@ function search(q){
   const nq = normName(raw);
   const tokens = nq.split(" ").filter(Boolean);
   const res = [];
-  CUSTOMERS.forEach(c => {
+  CUSTOMERS.concat(deliveredPool()).forEach(c => {
     let score = -1;
     if(isPhone){
       const d = digits.replace(/^2/, "").replace(/^0/, "");
@@ -606,11 +632,11 @@ function renderSugs(){
     const tail = c.nPhone ? "•••" + c.nPhone.slice(-4) : "";
     // 🚚 الشحنة اللي فيها العميل (الجاهز الأول، ولو مفيش: آخر شحنة ليه)
     const act = c.rows.filter(o => ACTIVE.indexOf(String(o.status).trim()) !== -1);
-    const shs = [...new Set((act.length ? act : c.rows).map(o => shipLabel(o.arrivaldate)))].slice(0, 2);
+    const shs = [...new Set((act.length ? act : c.rows.length ? c.rows : (c.delivered || [])).map(o => shipLabel(o.arrivaldate)))].slice(0, 2);
     return '<div class="sug" onclick="pick(' + i + ')">' +
       '<div class="sug-b"><div class="sug-n">' + hl(c.name || "(بدون اسم)", q) + '</div>' +
       '<div class="sug-s">' + [tsEscapeHtml(c.gov || ""), tail ? '<span class="mono" dir="ltr">' + tail + '</span>' : '', shs.length ? '🚚 ' + tsEscapeHtml(shs.join(" + ")) : ''].filter(Boolean).join(" · ") + '</div></div>' +
-      (c.active ? '<span class="pill go">📦 ' + c.active + ' جاهز</span>' : '<span class="pill no">لا يوجد ما وصل</span>') +
+      (c.active ? '<span class="pill go">📦 ' + c.active + ' جاهز</span>' : c.delivered && c.delivered.length ? '<span class="pill no">✅ اتسلّم</span>' : '<span class="pill no">لا يوجد ما وصل</span>') +
     '</div>';
   }).join("") : '<div class="sug-empty">لا يوجد عميل بهذا الاسم أو الرقم في الطلبات الأخيرة</div>';
 }
@@ -699,7 +725,7 @@ function renderCustomer(){
   }
 
   if(!active.length){
-    h += '<div class="nothing">📭 لا توجد طلبات وصلت إلى القاهرة لهذا العميل حاليًا.</div>';
+    h += c.delivered && c.delivered.length ? '' : '<div class="nothing">📭 لا توجد طلبات وصلت إلى القاهرة لهذا العميل حاليًا.</div>';
   } else {
     if(bKeys.length > 1){
       h += '<div class="batches">' + bKeys.map((k, i) =>
@@ -754,6 +780,16 @@ function renderCustomer(){
   if(pending.length){
     const dates = [...new Set(pending.map(o => String(o.arrivaldate || "").trim()).filter(Boolean))];
     h += '<div class="other">🕐 للعميل ' + pending.length + ' منتج آخر لم يصل بعد' + (dates.length ? ' (موعد: ' + tsEscapeHtml(dates.join("، ")) + ')' : '') + ' — لا يُسلَّم الآن.</div>';
+  }
+  // ✅ اللي اتسلّم للعميل ده (من طلبات المندوب نفسه) — للعرض بس
+  if(c.delivered && c.delivered.length){
+    const ds = c.delivered.slice().sort((a, b) => String(b.deliveredAt).localeCompare(String(a.deliveredAt)));
+    h += '<div class="other" style="background:var(--ok-wash);color:var(--ok)"><b>✅ اتسلّم (' + ds.length + ' طلب)</b>' + ds.map(d => {
+      const col = d.collections.reduce((t, x) => ({ cash: t.cash + (x.cash || 0), insta: t.insta + (x.insta || 0) }), { cash: 0, insta: 0 });
+      return '<div style="margin-top:6px;font-weight:700;color:var(--ink-2)">🚚 شحنة ' + tsEscapeHtml(shipLabel(d.arrivaldate)) +
+        (d.deliveredAt ? ' · ' + tsEscapeHtml(d.deliveredAt.slice(5)) : '') + (d.order ? ' · <span class="mono">' + tsEscapeHtml(d.order) + '</span>' : '') +
+        (col.cash || col.insta ? ' · 💵 ' + money(col.cash) + (col.insta ? ' + 📲 ' + money(col.insta) : '') : '') + '</div>';
+    }).join("") + '</div>';
   }
   h += '</div>';
   view.innerHTML = h;
