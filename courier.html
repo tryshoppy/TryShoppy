@@ -929,13 +929,53 @@ function toast(kind, html, ms){
  *  اللحظة على الشيت ممكن تضيّع صف)، وبعدين يقرا الشيت تاني ويتأكد إن كل
  *  طلب بقى بالحالة والعربون المتوقعين — tsPostScript مابيقدرش يقرا رد
  *  السيرفر (no-cors)، فده التأكيد الحقيقي الوحيد. */
+/* 🚀 (23 ديسمبر — شكوى عبده: التسليم بياخد دقيقة ونص) السيرفر V24.11 بيستقبل كل
+   منتجات العميل في نداء واحد (updateStatusBatch) وبيرجّع الحالة والمطلوب على طول —
+   من غير نداء لكل منتج ولا نداء تأكيد بعده. بنعرف إن السيرفر بيدعمه من رد check
+   (b:1). ⚠️ مش محفوظ في الموبايل: السيرفر القديم بيعتبر أي action مش معروف "طلب جديد"،
+   فمانبعتش الدفعة غير لما السيرفر نفسه يقول إنه بيدعمها في نفس الجلسة. */
+let SERVER_BATCH = null;   // null = لسه مانعرفش
+const cleanUpdate = u => { const o = {}; Object.keys(u).forEach(k => { if(k[0] !== "_") o[k] = u[k]; }); return o; };
+/** يرجّع [{order, ok, status, due}] أو null لو الرد ماوصلش (مانعرفش اتسجل ولا لأ) */
+async function postBatch(updates){
+  try{
+    const res = await fetch(scriptURL, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "updateStatusBatch", user: getCurrentUser(), staffToken: getStaffToken(), source: "courier", updates: updates.map(cleanUpdate) }) });
+    const d = await res.json();
+    return d && d.success && Array.isArray(d.results) ? d.results : null;
+  }catch(e){ return null; }
+}
+/** 🔄 تحديث القايمة من السيرفر في الخلفية — مابيوقفش الشاشة */
+function refreshRowsBg(){
+  fetchRows().then(fresh => { setRows(fresh); try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), d: fresh })); }catch(e){} }).catch(() => {});
+}
+function updateFailed(u, o){
+  if(!o || o.missing || o.ok === false) return true;
+  if(u.status && String(o.status).trim() !== u.status) return true;
+  // التحصيل نزل لو "المطلوب" قل بالمبلغ اللي اتحصّل (من غير ما نعرف العربون)
+  if(u._expectDue !== undefined && Math.round(Math.max(0, num(o.due))) !== Math.round(u._expectDue)) return true;
+  return false;
+}
 async function sendUpdates(updates){
-  for(let i = 0; i < updates.length; i++){
-    // الحقول اللي بتبدأ بـ _ للشاشة بس، مابتتبعتش للسيرفر
-    const payload = { action: "updateStatus", user: getCurrentUser(), staffToken: getStaffToken(), source: "courier" };
-    Object.keys(updates[i]).forEach(k => { if(k[0] !== "_") payload[k] = updates[i][k]; });
-    try{ await tsPostScript(scriptURL, payload); }catch(e){}
-    if(i < updates.length - 1) await new Promise(r => setTimeout(r, 350));
+  if(SERVER_BATCH === null){ try{ await fetchCheck(updates.map(u => u.order)); }catch(e){} }
+  if(SERVER_BATCH){
+    const res = await postBatch(updates);
+    if(res){
+      const failed = updates.filter(u => updateFailed(u, res.find(x => String(x.order) === String(u.order))));
+      applyLocal(updates.filter(u => failed.indexOf(u) === -1).map(u => {
+        const o = res.find(x => String(x.order) === String(u.order));
+        return { order: u.order, status: o && o.status ? String(o.status).trim() : u.status };
+      }));
+      refreshRowsBg();
+      return failed;
+    }
+    // الرد ماوصلش — مانعيدش الإرسال، نتأكد من السيرفر زي الأول (تحت)
+  } else {
+    for(let i = 0; i < updates.length; i++){
+      // الحقول اللي بتبدأ بـ _ للشاشة بس، مابتتبعتش للسيرفر
+      const payload = Object.assign({ action: "updateStatus", user: getCurrentUser(), staffToken: getStaffToken(), source: "courier" }, cleanUpdate(updates[i]));
+      try{ await tsPostScript(scriptURL, payload); }catch(e){}
+    }
   }
   for(let attempt = 0; attempt < 3; attempt++){
     await new Promise(r => setTimeout(r, attempt ? 1500 : 700));
@@ -943,14 +983,7 @@ async function sendUpdates(updates){
       // ⚠️ مش من القايمة: بعد التسليم/التأجيل الطلب بيخرج من قايمة المندوب،
       // فبنسأل السيرفر عن حالة وعربون الطلبات دي بالاسم (scope=courier&check)
       const states = await fetchCheck(updates.map(u => u.order));
-      const failed = updates.filter(u => {
-        const o = states.find(x => String(x.order) === String(u.order));
-        if(!o || o.missing) return true;
-        if(u.status && String(o.status).trim() !== u.status) return true;
-        // التحصيل نزل لو "المطلوب" قل بالمبلغ اللي اتحصّل (من غير ما نعرف العربون)
-        if(u._expectDue !== undefined && Math.round(Math.max(0, num(o.due))) !== Math.round(u._expectDue)) return true;
-        return false;
-      });
+      const failed = updates.filter(u => updateFailed(u, states.find(x => String(x.order) === String(u.order))));
       if(!failed.length || attempt === 2){
         // 🐛→✅ (11 نوفمبر) لو التحديث بعد الحفظ فشل (نت ضعيف)، الطلبات اللي
         // اتسلّمت كانت بتفضل "جاهزة" في الصفحة والكاش — فتظهر تاني ويضيفها
@@ -959,11 +992,7 @@ async function sendUpdates(updates){
           const o = states.find(x => String(x.order) === String(u.order));
           return { order: u.order, status: o ? String(o.status).trim() : u.status };
         }));
-        try{
-          const fresh = await fetchRows();
-          setRows(fresh);
-          localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), d: fresh }));
-        }catch(e){}
+        refreshRowsBg();   // 🚀 في الخلفية — المندوب مايستناهوش
         return failed;
       }
     }catch(e){ if(e.auth){ alert("⚠️ انتهت الجلسة — يُرجى تسجيل الدخول مرة أخرى."); logout(); return updates; } }
@@ -988,6 +1017,7 @@ async function fetchCheck(orders){
   const res = await fetch(url, { redirect: "follow" });
   const data = await res.json();
   if(!Array.isArray(data)){ const err = new Error("unauthorized"); err.auth = true; throw err; }
+  if(data.length) SERVER_BATCH = data.some(x => x && x.b);
   return data;
 }
 
@@ -1019,6 +1049,10 @@ async function askDeliver(){
   let warn = "";
   if(Math.round(amount) < Math.round(due)) warn = '<br>⚠️ <b>' + money(due - amount) + '</b> ج.م ستفضل على العميل لحد ما المكتب يسجّلها.';
   if(cnote) warn += '<br>📝 ' + tsEscapeHtml(cnote);
+  // 🚀 (23 ديسمبر) بنجيب العربون/المطلوب الطازة للطلبات دي بس (check) **وهو بيقرا التأكيد** —
+  // قبل كده كنا بنستنى بعد التأكيد ونحمّل قايمة المندوب كلها
+  const ids = sel.map(o => String(o.order));
+  let preAt = Date.now(), pre = fetchCheck(ids).catch(e => e);
   // 🛡️ اسم العميل كبير + أرقام الطلبات — عشان يبان فورًا لو الكارت المفتوح مش للعميل اللي قدامه
   const ok = await confirmSheet("✅ تأكيد التسليم",
     '<span class="cf-name">' + tsEscapeHtml(current.name || "(بدون اسم)") + '</span>' +
@@ -1031,10 +1065,16 @@ async function askDeliver(){
   toast("ok", "⏳ جارٍ تسجيل التسليم...");
   // ⚠️ بنقرا العربون من الشيت **دلوقتي** قبل ما نحسب — لو حد في المكتب عدّل
   // العربون من شوية، مانكتبش فوقه بقيمة قديمة
-  let fresh;
-  try{ fresh = await fetchRows(); setRows(fresh); }catch(e){ lockUI(false); return toast("err", "❌ لا يوجد اتصال — لم يُسجَّل شيء. حاول مرة أخرى.", 5000); }
-  const ids = sel.map(o => String(o.order));
-  const live = ids.map(id => fresh.find(o => String(o.order) === id)).filter(Boolean);
+  // لو التأكيد فضل مفتوح أكتر من 20 ثانية، أو الجلب فشل، نجيب تاني
+  let chk = await pre;
+  if(chk instanceof Error || Date.now() - preAt > 20000){ try{ chk = await fetchCheck(ids); }catch(e){ chk = e; } }
+  if(chk instanceof Error){
+    lockUI(false);
+    if(chk.auth){ alert("⚠️ انتهت الجلسة — يُرجى تسجيل الدخول مرة أخرى."); logout(); return; }
+    return toast("err", "❌ لا يوجد اتصال — لم يُسجَّل شيء. حاول مرة أخرى.", 5000);
+  }
+  const live = sel.map(o => { const c = chk.find(x => String(x.order) === String(o.order));
+    return c && !c.missing ? Object.assign({}, o, { status: c.status, due: c.due }) : null; }).filter(Boolean);
   if(live.length !== ids.length){ lockUI(false); return toast("err", "❌ يوجد طلب غير موجود في الشيت — حدّث الصفحة وحاول مرة أخرى.", 6000); }
 
   // 🛡️ المطلوب ممكن يكون قل من ساعة ما فتح الكارت (المكتب سجّل دفعة) — نتأكد تاني على الأرقام الطازة
