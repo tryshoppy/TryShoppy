@@ -449,6 +449,30 @@ html[dir="rtl"] .quick-track{padding:6px 12px 6px 6px}
 
 /* the sticky mobile bar covers the last strip of the page */
 @media(max-width:760px){.site-footer .container{padding-bottom:96px}}
+/* ── 🆕 الرئيسية أقصر، وزرار الواتساب مايغطيش مربع التتبع ── */
+.rev-grid:not(.all) .rev-card:nth-child(n+4){display:none}
+.rev-more{display:flex;justify-content:center;margin-top:22px}
+.ts-wa-fab{transition:transform .18s ease,box-shadow .18s ease,opacity .18s ease}
+@media(max-width:760px){
+  body.fab-clear .ts-wa-fab{opacity:0;pointer-events:none}
+  section{padding:42px 0}
+  .section-head{margin-bottom:24px}
+  .mart-points,.calc-fields{display:none}
+  .mart-band p{margin-bottom:22px}
+  .brand-grid{display:flex;overflow-x:auto;gap:10px;margin-inline:-20px;padding:4px 20px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .brand-grid::-webkit-scrollbar{display:none}
+  .brand-card{flex:0 0 auto;min-height:52px;padding:10px 16px}
+  .pay-grid{grid-template-columns:repeat(3,1fr);gap:8px}
+  .pay-card{padding:12px 6px}.pay-icon{margin-bottom:8px}.pay-card span{font-size:12px}
+  .rev-card{padding:16px;gap:10px}
+}
+@media(max-width:520px){
+  .steps{gap:10px}.step-card{padding:14px 16px}
+  .why-grid{gap:10px}
+  .why-card{display:grid;grid-template-columns:44px 1fr;column-gap:14px;padding:14px 16px;align-items:start}
+  .why-icon{width:44px;height:44px;margin:0;grid-row:1/3}
+  .why-card h3{margin-bottom:3px}
+}
 </style>
 </head>
 <body class="has-sticky-bar">
@@ -797,6 +821,7 @@ html[dir="rtl"] .quick-track{padding:6px 12px 6px 6px}
       <figure class="rev-card reveal"><span class="rev-stars full" role="img" aria-label="5 out of 5"></span><blockquote data-i18n="rev_q8">The item arrived and everything is perfect, mashallah.</blockquote><figcaption><bdi dir="ltr">Ahmed N.</bdi><span>· <span data-i18n="rev_src_wa">WhatsApp review · translated from Arabic</span></span></figcaption></figure>
       <figure class="rev-card reveal"><span class="rev-stars full" role="img" aria-label="5 out of 5"></span><blockquote data-i18n="rev_q9">Thank you very much for delivering the product, and God willing we will keep dealing with each other.</blockquote><figcaption><bdi dir="ltr">Atef T.</bdi><span>· <span data-i18n="rev_src_wa">WhatsApp review · translated from Arabic</span></span></figcaption></figure>
     </div>
+    <div class="rev-more"><button type="button" class="btn btn-secondary" id="revMore" data-i18n="rev_show_all">Show all reviews</button></div>
   </div>
 </section>
 
@@ -930,7 +955,7 @@ html[dir="rtl"] .quick-track{padding:6px 12px 6px 6px}
      يقدر يتحقق من ملكية الدومين (try-shoppy.com نفسه، مش /mart.html
      بس). بيفضل خامد تمامًا لحد ما تتحط الـ IDs في config.js. -->
 <script src="assets/gtag.js?v=20261017b"></script>
-<script src="assets/i18n.js?v=20261202c"></script>
+<script src="assets/i18n.js?v=20261224c"></script>
 <script src="assets/app.js?v=20261202c"></script>
 <script>
 tsInitNav();
@@ -983,7 +1008,9 @@ tsInitNav();
 
   const clean = list => (list || [])
     .map(p => ({ ...p, price: parseFloat(p.price) || 0, oldPrice: parseFloat(p.oldPrice) || 0, stock: parseInt(p.stock) || 0 }))
-    .filter(p => p.id && p.price > 0 && p.stock > 0 && String(p.image || '').trim());
+    .filter(p => p.id && p.price > 0 && p.stock > 0 && String(p.image || '').trim())
+    // منتج صلاحيته انتهت مايظهرش هنا كمان
+    .filter(p => { const x = tsFormatSheetDate(p.expiryDate); return !/^\d{4}-\d{2}-\d{2}$/.test(x) || x >= tsFormatSheetDate(new Date().toISOString()); });
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pages = () => Math.max(1, Math.ceil(pool.length / PER));
   // آخر دفعة بتكمل من أول القايمة — عشان الشبكة تفضل 4 كروت دايمًا (مفيش خانة فاضية)
@@ -1099,6 +1126,24 @@ tsInitNav();
       + '</a>';
   }).join('');
   if(typeof tsInitReveal === 'function') tsInitReveal();
+})();
+</script>
+<script>
+/* كل الآراء عند الطلب */
+(function(){
+  const b=document.getElementById('revMore'); if(!b) return;
+  b.addEventListener('click',()=>{ document.querySelector('#reviews .rev-grid').classList.add('all'); b.parentElement.remove(); });
+})();
+/* زرار الواتساب العايم بيختفي طول ما مربع "تتبع" واقف تحته، ويرجع بعد كده */
+(function(){
+  const q=document.getElementById('quickTrack'); if(!q) return;
+  let t=0;
+  const run=()=>{ t=0; const f=document.querySelector('.ts-wa-fab'); if(!f) return;
+    const a=q.getBoundingClientRect(), r=f.getBoundingClientRect();
+    document.body.classList.toggle('fab-clear', a.bottom>r.top-8 && a.top<r.bottom+8); };
+  const go=()=>{ if(!t) t=requestAnimationFrame(run); };
+  addEventListener('scroll',go,{passive:true}); addEventListener('resize',go); addEventListener('load',go);
+  document.addEventListener('ts-lang-changed',go); go();
 })();
 </script>
 </body>

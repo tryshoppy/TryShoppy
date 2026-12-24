@@ -265,6 +265,9 @@ const I18N = {
   mart_filter_outlet:   { en: "Outlet", ar: "أوت ليت" },
   mart_filter_returns:  { en: "Returns", ar: "مرتجعات" },
 
+  rev_show_all:    { en: "Show all reviews", ar: "عرض كل الآراء" },
+  calc_ask_weight: { en: "Don't know the weight? Send us the link", ar: "مش عارف الوزن؟ ابعت لنا اللينك" },
+
   // ---------- mart: tabs ----------
   mart_tab_highdemand: { en: "High Demand", ar: "الأكثر طلبًا" },
   mart_tab_outlet:      { en: "Outlet", ar: "أوتليت" },
