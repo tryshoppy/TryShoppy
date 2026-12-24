@@ -844,7 +844,7 @@ async function confirmOrderInner(btn) {
         await tsPostScript(ORDER_SCRIPT_URL, {
           order: orderNo, customerName: name, phone, email, country, address, governorate,
           link: item.link, quantity: item.qty, usd: item.usdTotal, weight: item.weight,
-          dimensions, category: item.category, finalPrice: item.finalEGP, user, lang,
+          dimensions, category: item.category, finalPrice: item.finalEGP, user, lang, staffToken: getStaffToken(),
           suppressEmail: idx > 0,
           emailSummary: idx === 0 ? emailSummary : '',
           cartTotal: idx === 0 ? cartTotal : undefined

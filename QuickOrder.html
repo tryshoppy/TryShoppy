@@ -590,7 +590,7 @@ function checkoutAll(){
   btn.disabled = true;
 
   // ⚠️ بقى بيمشي بنفس مبدأ DirectOrder.html بالظبط: من غير action
-  // ومن غير staffToken في نفس طلب الحفظ (مسار "NEW ORDER" العام في
+  // (مسار "NEW ORDER" العام في — والتوكن بيتبعت من 24/12 للتأكد من الموظف بس، من غير ما يغيّر الإيميل —
   // Orders_Code.gs، مش duplicateOrder) — عشان يستخدم بالظبط نفس
   // مسار الإيميل المُثبَت إنه شغال صح مع emailSummary/cartTotal.
   // ده قرار واعي منك إنك مقتنع بفقد التحقق من staffToken هنا مقابل
@@ -648,6 +648,7 @@ function checkoutAll(){
           category: item.category || c.category,
           finalPrice: item.totalEgp,
           user: getCurrentUser(),
+          staffToken: getStaffToken(),   // 🔐 (24/12) السيرفر بيتأكد إن اللي مسجّل الطلب موظف فعلًا
           lang: document.getElementById("custLang").value,   // 🌐 لغة العميل
           // 🔇 كل منتج بعد الأول ميبعتش إيميل مستقل — الملخص المجمّع
           // بيتبعت مرة واحدة بس مع أول منتج في الدفعة
