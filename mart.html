@@ -238,6 +238,40 @@ html[lang="ar"] .pd-tagline{letter-spacing:0;text-transform:none}
 .pd-related h2{font-size:1.2rem;margin:0 0 16px}
 .pd-related .mart-grid{padding-bottom:0}
 
+/* ── 🆕 ترتيب المارت: المتاح الأول، الخلصان في قسم لوحده، وهيدر أصغر على الموبايل ── */
+.mart-sec-head{grid-column:1/-1;margin:18px 0 -2px;padding-top:22px;border-top:1px solid var(--line)}
+.mart-sec-head h2{font-size:1.1rem;margin:0 0 4px;color:var(--ink)}
+.mart-sec-head p{font-size:13px;margin:0;color:var(--ink-2);line-height:1.6}
+.pcard-name a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcard-tagline,.pcard-desc,.pcard-old,.pcard-stock,.pcard-expiry,.pcard-tag{font-size:12px}
+.pcard-tagline,.pcard-old,.pd-tagline,.pd-old{color:var(--ink-2)}
+.pcard-expiry{color:var(--ink-2);font-weight:600}
+.pcard-expiry.soon{color:var(--err);font-weight:700}
+.pcard-stock.last{color:#8A5A06}
+.pcard-stock.ok,.pd-stock.ok{color:#0A7450}
+.pcard-tag.green{color:#0A6B4A}.pcard-tag.orange{color:#8A5A06}.pcard-tag.red{color:#B42626}
+.pcard.sold .prod-img img{opacity:.55}
+.pcard.sold .pcard-stock,.pd-stock:not(.ok){color:var(--ink-2)}
+.btn.btn-notify{background:var(--surface-2);color:var(--ink);border:1.5px solid var(--line-2);box-shadow:none}
+.btn.btn-notify:hover{background:var(--line)}
+.pd-bar{display:none}
+@media(max-width:760px){
+  .mart-hero{padding:20px 0 18px}
+  .mart-hero h1{font-size:1.45rem;margin:4px 0 0}
+  .mart-hero .container>p{display:none}
+  .mart-delivery-banner{margin-top:12px;padding:8px 14px}
+  .mart-delivery-banner .mdb-text span{font-size:12px}
+  .tab-row{margin:14px 0 10px}
+  .filter-row{margin-bottom:16px}
+  .pcard-desc,.pcard-tagline{display:none}
+  .pcard-body{padding:12px}
+  .pd-bar{display:flex;align-items:center;gap:14px;position:fixed;inset-inline:0;bottom:0;z-index:85;background:var(--white);
+    border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(21,25,48,.1);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  .pd-bar b{font-family:var(--fm);font-size:1.1rem;white-space:nowrap;color:var(--ink)}
+  .pd-bar .btn{flex:1;min-height:46px}
+  body.has-sticky-bar .site-footer{padding-bottom:74px}
+}
+
 /* the drawer sits above the floating support button */
 .cart-overlay:not(.hidden)~.ts-wa-fab,body:has(.cart-overlay:not(.hidden)) .ts-wa-fab{display:none}
 </style>
@@ -283,7 +317,7 @@ html[lang="ar"] .pd-tagline{letter-spacing:0;text-transform:none}
         <span data-i18n="mart_delivery_sub">Already cleared and in Egypt — no customs wait</span>
       </div>
     </div>
-    <p style="margin:20px 0 0;font-size:13.5px;color:#8E97B8">
+    <p style="margin:20px auto 0;font-size:13.5px;color:#8E97B8">
       <span data-i18n="mart_vs_intl">Looking for something from a US store instead?</span>
       <a href="calculator.html" style="color:var(--yellow);font-weight:700;text-decoration:underline;text-underline-offset:3px" data-i18n="hero_cta_price">Calculate My Price</a>
     </p>
@@ -392,7 +426,7 @@ html[lang="ar"] .pd-tagline{letter-spacing:0;text-transform:none}
 <!-- Google tag — لازم يجي بعد config.js عشان ياخد الـ IDs منه.
      بيخرج من غير ما يحمّل أي حاجة طالما TS_CONFIG.GOOGLE فاضي. -->
 <script src="assets/gtag.js?v=20261017b"></script>
-<script src="assets/i18n.js?v=20261202c"></script>
+<script src="assets/i18n.js?v=20261224c"></script>
 <script src="assets/app.js?v=20261202c"></script>
 <script>
 /* ── products load from a fully separate sheet/script (MART_PRODUCTS_SCRIPT_URL) ── */
@@ -551,8 +585,11 @@ document.addEventListener('keydown',e=>{
    two tabs filter within their own product pool only ── */
 function renderCategoryChips(){
   const row=document.getElementById('filterRow');
+  // الفئات اللي فيها منتجات في التاب الحالي بس — مفيش فئة بتفتح على صفحة فاضية
+  const have=new Set(MART_PRODUCTS.filter(p=>isListed(p)&&(curTab==='all'||p.section===curTab)).map(p=>p.category));
+  const cats=CATEGORY_ORDER.filter(c=>have.has(c));
   const chips=['<button class="'+(curCategory==='all'?'active':'')+'" data-cat="all" data-i18n="mart_cat_all">All categories</button>']
-    .concat(CATEGORY_ORDER.map(c=>'<button class="'+(curCategory===c?'active':'')+'" data-cat="'+c+'" data-i18n="cat_'+c+'">'+CATEGORY_META[c].en+'</button>'));
+    .concat(cats.map(c=>'<button class="'+(curCategory===c?'active':'')+'" data-cat="'+c+'" data-i18n="cat_'+c+'">'+CATEGORY_META[c].en+'</button>'));
   row.innerHTML=chips.join('');
   row.querySelectorAll('button').forEach(btn=>{
     btn.addEventListener('click',()=>{
@@ -565,9 +602,32 @@ function renderCategoryChips(){
   applyI18N();
 }
 
+/* 🗓️ الصلاحية: المنتهي مابيتعرضش ولا بيتباع، والأحمر للي فاضله 90 يوم أو أقل بس */
+function isListed(p){return p.active!==false&&!p.expired;}
+function expiryHtmlOf(p){
+  if(!p.expiryDate) return '';
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(p.expiryDate);
+  if(!m) return '<div class="pcard-expiry">'+tsT('mart_expiry_note')+': '+esc(p.expiryDate)+'</div>';
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+  const soon=(d-Date.now())<90*864e5;
+  const txt=d.toLocaleDateString(TS_LANG==='ar'?'ar-EG-u-nu-latn':'en-GB',soon?{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}:{month:'short',year:'numeric',timeZone:'UTC'});
+  return '<div class="pcard-expiry'+(soon?' soon':'')+'">'+tsT('mart_expiry_note')+': '+txt+'</div>';
+}
+/* 🔔 منتج خلصان: العميل يبعت لنا على واتساب نبلّغه لما يتوفر */
+function notifyMe(id){
+  const p=pid(id);if(!p)return;
+  const n=TS_LANG==='ar'?(p.nameAr||p.nameEn):(p.nameEn||p.nameAr);
+  tsWaOpen('',L('Hello, please let me know when this item is back in stock:','أهلاً، ياريت تبلغوني لما المنتج ده يتوفر:')+'\n'+n+'\nhttps://try-shoppy.com/'+productUrl(p.id));
+}
+function buyBtn(p,cls){
+  return p.stock<=0
+    ? '<button type="button" class="btn btn-notify '+cls+'" onclick="event.stopPropagation();notifyMe(\''+p.id+'\')">🔔 '+L('Notify me','بلّغني لما يتوفر')+'</button>'
+    : '<button type="button" class="btn btn-primary '+cls+'" onclick="event.stopPropagation();handleAdd(\''+p.id+'\')">'+tsT('mart_add_to_cart')+'</button>';
+}
+
 function filteredProducts(){
   return MART_PRODUCTS.filter(p=>{
-    if(p.active===false) return false;
+    if(!isListed(p)) return false;
     if(curTab!=='all' && p.section!==curTab) return false;
     if(curCategory!=='all' && p.category!==curCategory) return false;
     return true;
@@ -578,7 +638,7 @@ function renderMart(){
   const grid=document.getElementById('martGrid');
   const items=filteredProducts();
   if(!items.length){showState('mart_empty','🛍️');return;}
-  grid.innerHTML=items.map(p=>{
+  const cardHtml=p=>{
     const lbl=LABEL_META[p.label]||LABEL_META.open_box;
     const tag=TS_LANG==='ar'?lbl.ar:lbl.en;
     const name=TS_LANG==='ar'?(p.nameAr||p.nameEn):(p.nameEn||p.nameAr);
@@ -590,7 +650,7 @@ function renderMart(){
       ? (p.restockDate
           ? '<span class="pcard-restock">📅 '+tsT('mart_back_in_stock')+': '+p.restockDate+'</span>'
           : '<span data-i18n="mart_restocking_soon">Restocking soon</span>')
-      : p.stock+' '+tsT('mart_only_left');
+      : (p.stock===1?L('Last piece','آخر قطعة'):p.stock+' '+tsT('mart_only_left'));
     const oldHtml=p.oldPrice&&p.oldPrice>p.price?'<span class="pcard-old">'+p.oldPrice.toLocaleString()+'</span>':'';
     const desc=TS_LANG==='ar'?(p.descAr||p.descEn):(p.descEn||p.descAr);
     const descHtml='<div class="pcard-desc">'+(desc||'')+'</div>';
@@ -602,11 +662,14 @@ function renderMart(){
       ? '<div class="pcard-tagline">'+(TS_LANG==='ar'?secMeta.ar:secMeta.en)+': '+tag+'</div>'
       : '';
     // تاريخ الصلاحية اختياري تمامًا — بيظهر بس لو موجود فعليًا في بيانات المنتج
-    const expiryHtml=p.expiryDate
-      ? '<div class="pcard-expiry">⏳ '+tsT('mart_expiry_note')+': '+p.expiryDate+'</div>'
-      : '';
-    return '<div class="card pcard lift" data-product-id="'+p.id+'"><div class="prod-img"><span class="badge '+lbl.cls+' pcard-tag">'+tag+'</span>'+prodImgHtml(p)+'</div><div class="pcard-body"><div class="pcard-name"><a href="'+productUrl(p.id)+'" onclick="event.stopPropagation()">'+name+'</a></div>'+taglineHtml+expiryHtml+descHtml+'<div class="pcard-price"><span class="pcard-now">'+p.price.toLocaleString()+' EGP</span>'+oldHtml+'</div><div class="pcard-stock'+(out?'':' ')+'">'+stockLine+'</div><button class="btn btn-primary btn-block" onclick="event.stopPropagation();handleAdd(\''+p.id+'\')" '+(out?'disabled':'')+' data-i18n="mart_add_to_cart">Add to Cart</button></div></div>';
-  }).join('');
+    const expiryHtml=expiryHtmlOf(p);
+    return '<div class="card pcard lift'+(out?' sold':'')+'" data-product-id="'+p.id+'"><div class="prod-img"><span class="badge '+lbl.cls+' pcard-tag">'+tag+'</span>'+prodImgHtml(p)+'</div><div class="pcard-body"><div class="pcard-name"><a dir="auto" href="'+productUrl(p.id)+'" onclick="event.stopPropagation()">'+name+'</a></div>'+taglineHtml+expiryHtml+descHtml+'<div class="pcard-price"><span class="pcard-now">'+p.price.toLocaleString()+' EGP</span>'+oldHtml+'</div><div class="pcard-stock'+(out?'':p.stock===1?' last':' ok')+'">'+stockLine+'</div>'+buyBtn(p,'btn-block')+'</div></div>';
+  };
+  // المتاح الأول، والخلصان تحت في قسم لوحده بزرار "بلّغني"
+  const avail=items.filter(p=>p.stock>0), gone=items.filter(p=>p.stock<=0);
+  grid.innerHTML=avail.map(cardHtml).join('')+(gone.length
+    ? '<div class="mart-sec-head"><h2>'+L('Sold out for now','خلصت حاليًا')+'</h2><p>'+L('Tap “Notify me” and we’ll message you on WhatsApp if it comes back.','اضغط «بلّغني لما يتوفر» وهنبعت لحضرتك على واتساب لو رجع.')+'</p></div>'+gone.map(cardHtml).join('')
+    : '');
   applyI18N();
 }
 
@@ -630,7 +693,8 @@ bindCardClicks(document.getElementById('martGrid'));
 function renderProductPage(){
   const pv=document.getElementById('productView');
   const p=pid(PD_ID);
-  if(!p||p.active===false){
+  document.body.classList.toggle('has-sticky-bar',!!p&&isListed(p));
+  if(!p||!isListed(p)){
     pv.innerHTML='<div class="pd-wrap"><a class="pd-back" href="mart.html">'+L('← Back to Try Shoppy Mart','→ رجوع لـ Try Shoppy Mart')+'</a><div class="state-msg"><div class="big">🛍️</div>'+L('This product is no longer available.','المنتج ده مش متاح حاليًا.')+'<div style="margin-top:16px"><a class="btn btn-primary" href="mart.html">'+L('Browse all products','تصفح كل المنتجات')+'</a></div></div></div>';
     return;
   }
@@ -644,9 +708,9 @@ function renderProductPage(){
   const save=p.oldPrice&&p.oldPrice>p.price?Math.round((1-p.price/p.oldPrice)*100):0;
   const stockLine=out
     ? (p.restockDate?'📅 '+tsT('mart_back_in_stock')+': '+p.restockDate:L('Restocking soon','هيتوفر قريبًا'))
-    : (p.stock<=3?'🔥 '+p.stock+' '+tsT('mart_only_left'):'✅ '+L('In stock — ready to ship','متوفر — جاهز للشحن'));
+    : (p.stock<=3?(p.stock===1?L('Last piece — ready to ship','آخر قطعة — جاهزة للشحن'):p.stock+' '+tsT('mart_only_left')):'✅ '+L('In stock — ready to ship','متوفر — جاهز للشحن'));
   const thumbs=imgs.length>1?'<div class="pd-thumbs">'+imgs.map((u,i)=>'<button type="button" class="'+(i===0?'on':'')+'" onclick="pdThumb('+i+')"><img src="'+esc(u)+'" alt="" loading="lazy"></button>').join('')+'</div>':'';
-  const related=MART_PRODUCTS.filter(x=>x.active!==false&&String(x.id)!==String(p.id)&&x.stock>0&&(x.category===p.category||x.section===p.section))
+  const related=MART_PRODUCTS.filter(x=>isListed(x)&&String(x.id)!==String(p.id)&&x.stock>0&&(x.category===p.category||x.section===p.section))
     .sort((a,b)=>(b.category===p.category)-(a.category===p.category)).slice(0,4);
 
   pv.innerHTML='<div class="pd-wrap">'
@@ -656,13 +720,13 @@ function renderProductPage(){
       +'<div class="pd-info">'
         +'<div class="pd-tagline">'+(TS_LANG==='ar'?secMeta.ar:secMeta.en)+': '+tag+'</div>'
         +'<h1>'+esc(name)+'</h1>'
-        +(p.expiryDate?'<div class="pcard-expiry">⏳ '+tsT('mart_expiry_note')+': '+p.expiryDate+'</div>':'')
+        +expiryHtmlOf(p)
         +'<div class="pd-price"><span class="pd-now">'+p.price.toLocaleString()+' EGP</span>'
           +(save?'<span class="pd-old">'+p.oldPrice.toLocaleString()+' EGP</span><span class="pd-save">-'+save+'%</span>':'')+'</div>'
         +'<div class="pd-stock'+(out?'':' ok')+'">'+stockLine+'</div>'
         +(desc?'<div class="pd-desc">'+esc(desc)+'</div>':'')
         +'<div class="pd-actions">'
-          +'<button class="btn btn-primary btn-block" onclick="handleAdd(\''+p.id+'\')" '+(out?'disabled':'')+'>'+tsT('mart_add_to_cart')+'</button>'
+          +buyBtn(p,'btn-block')
           +'<button class="btn btn-ghost btn-block" type="button" onclick="pdShare()">🔗 '+L('Share this product','شارك المنتج')+'</button>'
         +'</div>'
         +'<ul class="pd-perks">'
@@ -673,7 +737,8 @@ function renderProductPage(){
       +'</div>'
     +'</div>'
     +(related.length?'<div class="pd-related"><h2>'+L('You may also like','ممكن يعجبك كمان')+'</h2><div class="mart-grid" id="pdRelated"></div></div>':'')
-  +'</div>';
+  +'</div>'
+  +'<div class="pd-bar"><b dir="ltr">'+p.price.toLocaleString()+' EGP</b>'+buyBtn(p,'')+'</div>';
 
   if(related.length){
     const holder=document.getElementById('pdRelated');
@@ -681,7 +746,7 @@ function renderProductPage(){
       const xl=LABEL_META[x.label]||LABEL_META.open_box;
       const xn=TS_LANG==='ar'?(x.nameAr||x.nameEn):(x.nameEn||x.nameAr);
       const xo=x.oldPrice&&x.oldPrice>x.price?'<span class="pcard-old">'+x.oldPrice.toLocaleString()+'</span>':'';
-      return '<div class="card pcard lift" data-product-id="'+x.id+'"><div class="prod-img"><span class="badge '+xl.cls+' pcard-tag">'+(TS_LANG==='ar'?xl.ar:xl.en)+'</span>'+prodImgHtml(x)+'</div><div class="pcard-body"><div class="pcard-name"><a href="'+productUrl(x.id)+'" onclick="event.stopPropagation()">'+xn+'</a></div><div class="pcard-price"><span class="pcard-now">'+x.price.toLocaleString()+' EGP</span>'+xo+'</div></div></div>';
+      return '<div class="card pcard lift" data-product-id="'+x.id+'"><div class="prod-img"><span class="badge '+xl.cls+' pcard-tag">'+(TS_LANG==='ar'?xl.ar:xl.en)+'</span>'+prodImgHtml(x)+'</div><div class="pcard-body"><div class="pcard-name"><a dir="auto" href="'+productUrl(x.id)+'" onclick="event.stopPropagation()">'+xn+'</a></div><div class="pcard-price"><span class="pcard-now">'+x.price.toLocaleString()+' EGP</span>'+xo+'</div></div></div>';
     }).join('');
     bindCardClicks(holder);
   }
@@ -736,6 +801,8 @@ function applyProducts(products){
     expiryDate:tsFormatSheetDate(p.expiryDate),
     restockDate:tsFormatSheetDate(p.restockDate)
   }));
+  const today=tsFormatSheetDate(new Date().toISOString());
+  MART_PRODUCTS.forEach(p=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(p.expiryDate)&&p.expiryDate<today){ p.expired=true; p.stock=0; } });
   if(PD_ID){ renderProductPage(); openProductFromUrl(); return; }
   renderCategoryChips();
   renderMart();
