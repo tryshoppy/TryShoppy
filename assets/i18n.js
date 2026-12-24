@@ -430,6 +430,7 @@ const I18N = {
   c2_price_hint:  { en: "The price of a single piece as shown on the store. If the store charges shipping inside the US, add it. Ordering 3? Keep the price of one and set quantity to 3.", ar: "سعر القطعة الواحدة كما هو مكتوب في المتجر. إذا كان المتجر يحتسب شحنًا داخل أمريكا فأضفه إليه. تطلب 3 قطع؟ اكتب سعر القطعة الواحدة واجعل الكمية 3." },
   c2_usa_only:    { en: "We currently buy from US stores only.", ar: "نشتري حاليًا من المتاجر الأمريكية فقط." },
   c2_category_label: { en: "Category", ar: "الفئة" },
+  c2_pack_note:   { en: "If the link is a pack of several items, this price is an estimate and we confirm it with you before buying.", ar: "إذا كان الرابط لعبوة فيها أكثر من قطعة، فالسعر مبدئي ونؤكده معك قبل الشراء." },
   pk_label:       { en: "What's in this link?", ar: "ماذا يوجد في هذا الرابط؟" },
   pk_one:         { en: "One item", ar: "قطعة واحدة" },
   pk_multi:       { en: "A pack of several items", ar: "عبوة فيها أكثر من قطعة" },

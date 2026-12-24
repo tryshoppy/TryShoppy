@@ -257,10 +257,6 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
   .cs .t{font-size:10.5px}
 }
 @media(max-width:760px){.site-footer .container{padding-bottom:30px}}
-.pk-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.pk-seg button{min-height:46px;padding:9px 10px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--white);color:var(--ink-2);font:inherit;font-size:13.5px;font-weight:700;line-height:1.4;cursor:pointer}
-.pk-seg button[aria-pressed="true"]{border-color:var(--blue-700);background:var(--blue-50);color:var(--blue-700)}
-#packBox{margin-top:12px}
 </style>
 </head>
 <body>
@@ -331,20 +327,6 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
           <label for="productLink"><span data-i18n="calc_link_label">Product Link</span> <span class="req">*</span></label>
           <input id="productLink" type="url" inputmode="url" autocomplete="off" placeholder="https://www.amazon.com/...">
           <p class="fhint" data-i18n="calc_link_hint">Copy the product page link from the US store and paste it here.</p>
-        </div>
-
-        <!-- 📦 (24/12 هيثم) لينك فيه أكتر من قطعة — القسمة بالوزن في function_calc.js (tryShoppyCalculatePack) -->
-        <div class="field">
-          <label data-i18n="pk_label">What's in this link?</label>
-          <div class="pk-seg" role="group">
-            <button type="button" id="pkOne" aria-pressed="true" onclick="setPackMode(false)" data-i18n="pk_one">One item</button>
-            <button type="button" id="pkMulti" aria-pressed="false" onclick="setPackMode(true)" data-i18n="pk_multi">A pack of several items</button>
-          </div>
-          <div id="packBox" class="hidden">
-            <label for="packPieces"><span data-i18n="pk_count">How many items in the pack?</span> <span class="req">*</span></label>
-            <input id="packPieces" type="number" inputmode="numeric" min="2" max="999" step="1" placeholder="12">
-            <p class="fhint" data-i18n="pk_hint">Enter the price, weight and dimensions of the WHOLE pack.</p>
-          </div>
         </div>
 
         <div class="row row-price">
@@ -493,6 +475,8 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
           <div class="ls-per" id="lsPer"></div>
           <div id="weightBasisMsg" class="weight-basis"></div>
           <div class="result-note"><span id="payNote" data-i18n="calc_result_cod_note">Cash on Delivery up to 10,000 EGP ✓</span></div>
+          <!-- 📦 (24/12 هيثم) سطر تنبيه بس — قاعدة العبوات نفسها في حاسبة الفريق (calculatorOP) -->
+          <div class="weight-basis" data-i18n="c2_pack_note">If the link is a pack of several items, this price is an estimate and we confirm it with you before buying.</div>
         </div>
         <button class="btn btn-dark btn-lg btn-block" id="addCartBtn" type="button" onclick="addCurrentToCart()" disabled data-i18n="calc_btn_addcart">➕ Add to Cart</button>
       </div>
@@ -642,7 +626,7 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
   </aside>
 </div>
 
-<script src="assets/function_calc.js?v=20261224a"></script>
+<script src="assets/function_calc.js?v=20261202c"></script>
 
 <footer class="site-footer">
   <div class="container">
@@ -659,7 +643,7 @@ html[lang="ar"] #stepCalc input::placeholder{font-family:var(--f-ar, var(--f))}
 </footer>
 <script src="assets/config.js?v=20261017b"></script>
 <script src="assets/gtag.js?v=20261017b"></script>
-<script src="assets/i18n.js?v=20261224a"></script>
+<script src="assets/i18n.js?v=20261224b"></script>
 <script src="assets/app.js?v=20261202c"></script>
 <script>
 tsInitNav();
@@ -729,31 +713,6 @@ function renderCategoryNotes(){
   box.classList.toggle('hidden', !keys.length);
 }
 
-/* 📦 لينك فيه أكتر من قطعة: السعر والوزن والأبعاد بيبقوا للعبوة كلها، ووزن
-   المكملات التلقائي (بيتحسب لعلبة واحدة) بيتقفل عشان الوزن الحقيقي هو الفيصل */
-let packMode=false;
-function setPackMode(on){
-  const changed=packMode!==!!on;
-  packMode=!!on;
-  document.getElementById('pkOne').setAttribute('aria-pressed', String(!packMode));
-  document.getElementById('pkMulti').setAttribute('aria-pressed', String(packMode));
-  document.getElementById('packBox').classList.toggle('hidden', !packMode);
-  if(!packMode) document.getElementById('packPieces').value='';
-  [['price','c2_price_label','pk_price_label'],['weight','c2_weight_label','pk_weight_label']].forEach(([id,one,pk])=>{
-    const l=document.querySelector('label[for="'+id+'"] span[data-i18n]');
-    l.dataset.i18n=packMode?pk:one; l.textContent=tsT(l.dataset.i18n);
-  });
-  const h=document.querySelector('.fhint[data-i18n="c2_price_hint"],.fhint[data-i18n="pk_price_hint"]');
-  h.dataset.i18n=packMode?'pk_price_hint':'c2_price_hint'; h.textContent=tsT(h.dataset.i18n);
-  if(changed) onCategoryChange();
-}
-/* عدد القطع: 1 لو قطعة واحدة، وNaN لو اختار عبوة ولسه ماكتبش عدد صحيح (2+) */
-function packPiecesFromForm(){
-  if(!packMode) return 1;
-  const v=parseFloat(document.getElementById('packPieces').value);
-  return v>=2 && v===Math.floor(v) && v<=999 ? v : NaN;
-}
-
 function onCategoryChange(){
   const cat=document.getElementById('category').value;
   const box=document.getElementById('supplementBox');
@@ -761,7 +720,7 @@ function onCategoryChange(){
   const note=document.getElementById('weightAutoNote');
   renderShoeBoxNote();
   { const fb=document.getElementById('foodBox'); if(fb) fb.classList.toggle('hidden', cat!=='Food'); }
-  if(cat==='Vitamin or Supplements' && !packMode){
+  if(cat==='Vitamin or Supplements'){
     box.classList.remove('hidden');
     onSupplementTypeChange();
   } else {
@@ -858,7 +817,7 @@ function renderWeightBasis(usedVolumetric){
   if(!el) return;
   // الوزن اللي اتحسب بيه بيظهر جنب الرسالة — الوزن الحجمي ممكن يكبّر
   // السعر جامد، فلازم العميل يشوف الرقم ويقدر يراجع الأبعاد لو غلط
-  const kg = lastChargeableWeight>0 ? ' (' + (lastChargeableWeight/1000).toLocaleString('en-US',{maximumFractionDigits:2}) + (TS_LANG==='ar'?(packMode?' كجم للعبوة)':' كجم للقطعة)'):(packMode?' kg per pack)':' kg per item)')) : '';
+  const kg = lastChargeableWeight>0 ? ' (' + (lastChargeableWeight/1000).toLocaleString('en-US',{maximumFractionDigits:2}) + (TS_LANG==='ar'?' كجم للقطعة)':' kg per item)') : '';
   el.textContent = (usedVolumetric ? tsT('calc_weight_basis_volumetric') : tsT('calc_weight_basis_actual')) + kg;
   el.classList.toggle('vol', !!usedVolumetric);
 }
@@ -894,7 +853,7 @@ function setWeightUnitLocked(locked){
 function readItemForm(opts){
   opts=opts||{};
   const mark=(id,key)=>{ if(!opts.silent) tsFieldError(document.getElementById(id), tsT(key)); };
-  ['quantity','productLink','price','weight','category','packPieces'].forEach(id=>tsFieldError(document.getElementById(id),''));
+  ['quantity','productLink','price','weight','category'].forEach(id=>tsFieldError(document.getElementById(id),''));
   if(document.getElementById('country').value==='OTHER') return {err:tsT('calc_alert_country')};
   const usd=parseFloat(document.getElementById('price').value);
   const actualWeight=weightGramsFromForm();
@@ -916,8 +875,6 @@ function readItemForm(opts){
 
   // الناقص بالترتيب اللي ظاهر في الصفحة — بيتعرض في خانة السعر
   const missing=[];
-  const pieces=packPiecesFromForm();
-  if(!(pieces>=1)) { missing.push('pk_m_count'); mark('packPieces','c2_req_msg'); }
   if(!(usd>0)) { missing.push('c2_m_price'); mark('price','c2_req_msg'); }
   if(!cat) { missing.push('c2_m_cat'); mark('category','c2_req_msg'); }
   if(!(actualWeight>0)) { missing.push('c2_m_weight'); mark('weight','c2_req_msg'); }
@@ -931,8 +888,8 @@ function readItemForm(opts){
   const packedWeight = cat==='Food' ? tryShoppyFoodPackWeight(actualWeight, (document.getElementById('foodPack')||{}).value, (document.getElementById('foodUnits')||{}).value) : actualWeight;
   const chargeable=Math.max(packedWeight,volumetricWeight);
   /* ✅ المعادلة من function_calc.js — عدّل الأسعار هناك فقط */
-  const result=tryShoppyCalculatePack({usd,category:cat,weightGrams:chargeable,pieces,quantity:qty});
-  const it={usd, qty, pieces, cat, link, actualWeight, l:+l.toFixed(1), w:+w.toFixed(1), h:+h.toFixed(1), chargeable,
+  const result=tryShoppyCalculatePrice({usd,category:cat,weightGrams:chargeable,quantity:qty});
+  const it={usd, qty, cat, link, actualWeight, l:+l.toFixed(1), w:+w.toFixed(1), h:+h.toFixed(1), chargeable,
             usedVolumetric: volumetricWeight>packedWeight, finalPrice: result.finalPrice};
 
   // 🔗 الرابط إجباري للسلة بس: من غيره مش هنعرف نشتري المنتج. السعر بيظهر من غيره عادي
@@ -972,7 +929,7 @@ function liveUpdate(){
     wait.classList.add('hidden'); ready.classList.remove('hidden'); btn.disabled=false;
   },120);
 }
-['packPieces','productLink','quantity','price','weight','weightUnit','category','dimLength','dimWidth','dimHeight','dimUnit','supplementType','supplementRange'].forEach(id=>{
+['productLink','quantity','price','weight','weightUnit','category','dimLength','dimWidth','dimHeight','dimUnit','supplementType','supplementRange'].forEach(id=>{
   const el=document.getElementById(id);
   if(!el) return;
   el.addEventListener('input', liveUpdate);
@@ -1015,7 +972,7 @@ function addCurrentToCart(){
   const notes=document.getElementById('height').value.trim();
 
   tsAddToCalcCart({
-    link:it.link, usd:it.usd, qty:it.qty, pieces:it.pieces, weightGrams:it.chargeable, actualWeightGrams:it.actualWeight,
+    link:it.link, usd:it.usd, qty:it.qty, weightGrams:it.chargeable, actualWeightGrams:it.actualWeight,
     dimLength:it.l, dimWidth:it.w, dimHeight:it.h, category:it.cat, size, color, notes, finalPrice:it.finalPrice
   });
   tsToast(tsT('calc_alert_added'));
@@ -1027,7 +984,6 @@ function addCurrentToCart(){
   document.getElementById('weight').value='';
   document.getElementById('weight').readOnly=false;
   document.getElementById('category').value='';
-  setPackMode(false);
   renderShoeBoxNote();
   renderCategoryNotes();
   document.getElementById('length').value='';
@@ -1087,11 +1043,10 @@ function orderItemHtml(item, idx, editable){
      (أبعاد كبيرة) العميل يشوفه ويصلّح الأبعاد لو غلط */
   const wg=parseFloat(item.weightGrams)||0, vol=wg>(parseFloat(item.actualWeightGrams)||0)+1;
   const wTxt = wg>0 ? '⚖️ '+(wg>=1000 ? (wg/1000).toLocaleString('en-US',{maximumFractionDigits:2})+(ar?' كجم':' kg') : Math.round(wg)+(ar?' جم':' g'))+
-               (item.pieces>1?(ar?' للعبوة':' / pack'):(ar?' للقطعة':' / item'))+(vol?(ar?' (وزن حجمي)':' (volumetric)'):'') : '';
+               (ar?' للقطعة':' / item')+(vol?(ar?' (وزن حجمي)':' (volumetric)'):'') : '';
   const chip=(k,v)=>'<span class="oi-chip">'+tsT(k)+': <b><bdi>'+tsEscapeHtml(v)+'</bdi></b></span>';
   const chips=[
     editable ? '' : chip('calc_cart_item_qty', item.qty),
-    item.pieces>1 ? chip('pk_chip', item.pieces) : '',
     item.size  ? chip('calc_size_ph', item.size)  : '',
     item.color ? chip('calc_color_ph', item.color) : '',
     wTxt ? '<span class="oi-chip'+(vol?' vol':'')+'">'+wTxt+'</span>' : ''
@@ -1134,7 +1089,7 @@ function changeCartQty(tempId, delta){
   if(!it) return;
   const q=Math.min(999, Math.max(1, (parseInt(it.qty)||1)+delta));
   if(q===(parseInt(it.qty)||1)) return;
-  const r=tryShoppyCalculatePack({usd:parseFloat(it.usd)||0, category:it.category, weightGrams:parseFloat(it.weightGrams)||0, pieces:it.pieces||1, quantity:q});
+  const r=tryShoppyCalculatePrice({usd:parseFloat(it.usd)||0, category:it.category, weightGrams:parseFloat(it.weightGrams)||0, quantity:q});
   if(!(r && r.finalPrice>0)) return;   // فئة قديمة مش في الجدول — منسيبش سعر غلط
   it.qty=q; it.finalPrice=r.finalPrice;
   tsSaveCalcCart(cart);
@@ -1238,7 +1193,7 @@ async function confirmOrder(){
       // ⚖️ لو السعر اتحسب بالوزن الحجمي، الوزن الفعلي بيتسجل كمان — عشان المكتب يعرف ليه السعر عالي ويراجع الأبعاد
       const volNote = (parseFloat(item.weightGrams)||0) > (parseFloat(item.actualWeightGrams)||0) + 1 && item.actualWeightGrams
         ? ' | Volumetric (actual '+Math.round(item.actualWeightGrams)+' g)' : '';
-      const dimensions='Package: '+packageDims+volNote+(item.pieces>1?' | Pack of '+item.pieces:'')+' | Size: '+(item.size||'-')+' | Color: '+(item.color||'-')+' | Notes: '+(item.notes||'-');
+      const dimensions='Package: '+packageDims+volNote+' | Size: '+(item.size||'-')+' | Color: '+(item.color||'-')+' | Notes: '+(item.notes||'-');
       try{
         // 🐛→✅ tsSubmitOrderRow بقت بترجع true لو الطلب وصل للسيرفر
         // فعلاً (مش Response نقرا نصه) — السبب مشروح بالتفصيل جوه
