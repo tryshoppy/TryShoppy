@@ -329,5 +329,46 @@ function tryShoppyCalculatePrice({ usd, category, weightGrams, quantity = 1 }) {
   return { finalPrice, basicPrice: adjustedBasic, weightPrice: adjustedWeight };
 }
 
+// ════════════════════════════════════════════════════════════
+//   📦 العبوات (لينك واحد فيه أكتر من قطعة) — هيثم 24 ديسمبر 2026
+//   الوزن والأبعاد هما الفيصل، مش عدد القطع. السعر والوزن بتوع العبوة كلها:
+//   • لحد 150 جم (الأكبر من الفعلي والحجمي) ← قطعة واحدة من غير زيادة
+//   • أكتر من 150 جم ← بنقسم على 2 على الأقل، وقسمة لكل 300 جم
+//     (بحد أقصى عدد القطع الفعلي) — كل قسم بيتحسب لوحده ونجمع
+//   • السعر مايقلش أبدًا عن سعر العبوة كقطعة واحدة
+//   ❓ لو الوزن مش معروف خالص (أداة الفريق بس) ← القاعدة القديمة:
+//     2 أو 3 قطع = نقسم على العدد، 4 قطع أو أكتر (Set) = +20$ على السعر
+//   ✏️ عايز تغيّر الحدود؟ عدّل الأرقام هنا بس.
+// ════════════════════════════════════════════════════════════
+const TRYSHOPPY_PACK = { oneItemMaxGrams: 150, gramsPerPart: 300, minParts: 2, oldRuleSplitMax: 3, oldRuleSetUsd: 20 };
+
+/** العبوة بتتقسم على كام قسم؟ (1 = من غير قسمة) */
+function tryShoppyPackParts(weightGrams, pieces) {
+  const n = Math.max(1, Math.floor(parseFloat(pieces)) || 1), g = parseFloat(weightGrams) || 0;
+  if (n === 1 || g <= TRYSHOPPY_PACK.oneItemMaxGrams) return 1;
+  return Math.min(n, Math.max(TRYSHOPPY_PACK.minParts, Math.ceil(g / TRYSHOPPY_PACK.gramsPerPart)));
+}
+
+/**
+ * سعر عبوة: usd و weightGrams للعبوة كلها، pieces = عدد القطع جواها، quantity = عدد العبوات.
+ * pieces = 1 بيرجّع نفس tryShoppyCalculatePrice بالظبط.
+ * @returns {{ finalPrice:number, parts:number, rule:"single"|"weight"|"old_split"|"old_set" }}
+ */
+function tryShoppyCalculatePack({ usd, category, weightGrams, pieces = 1, quantity = 1 }) {
+  const n = Math.max(1, Math.floor(parseFloat(pieces)) || 1), g = parseFloat(weightGrams) || 0;
+  const whole = tryShoppyCalculatePrice({ usd, category, weightGrams: g, quantity });
+  if (n === 1 || whole.error) return Object.assign({}, whole, { parts: 1, rule: "single" });
+  if (!(g > 0) && n > TRYSHOPPY_PACK.oldRuleSplitMax) {
+    const set = tryShoppyCalculatePrice({ usd: usd + TRYSHOPPY_PACK.oldRuleSetUsd, category, weightGrams: 0, quantity });
+    return Object.assign({}, set, { parts: 1, rule: "old_set" });
+  }
+  const parts = g > 0 ? tryShoppyPackParts(g, n) : n;
+  const split = tryShoppyCalculatePrice({ usd: usd / parts, category, weightGrams: g / parts, quantity: quantity * parts });
+  const rule = g > 0 ? "weight" : "old_split";
+  return split.finalPrice > whole.finalPrice
+    ? Object.assign({}, split, { parts, rule })
+    : Object.assign({}, whole, { parts: 1, rule });
+}
+
 // ملاحظة: الملف ده متحمّل بـ <script src="function_calc.js"></script> عادي
 // (بدون type="module")، فكل الدوال والجداول فوق متاحة global لأي حاسبة بتحمّله.

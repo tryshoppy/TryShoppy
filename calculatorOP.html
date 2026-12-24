@@ -81,6 +81,10 @@ input:read-only{background:var(--gold-wash);color:var(--gold-deep);font-weight:7
   .calc-card{padding:20px 16px}
   .dims-in{flex-wrap:wrap}.dims-in input{flex:1 1 26%}.dims-in .x{display:none}.dims-in select{flex:1 1 100%}
 }
+.pk-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pk-seg button{min-height:46px;padding:9px 10px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--white);color:var(--ink-2);font:inherit;font-size:13.5px;font-weight:700;line-height:1.4;cursor:pointer}
+.pk-seg button[aria-pressed="true"]{border-color:var(--blue-700);background:var(--blue-50);color:var(--blue-700)}
+#packBox{margin-top:12px}
 </style>
 <!-- 🔑 جلسة موحّدة + إشعارات داخل الصفحة (لازم يتحمّل قبل أي سكريبت تاني) -->
 <script src="assets/staff-kit.js?v=20261124b"></script>
@@ -124,6 +128,20 @@ input:read-only{background:var(--gold-wash);color:var(--gold-deep);font-weight:7
         <input id="opLink" type="url" inputmode="url" dir="ltr" autocomplete="off" placeholder="https://www.amazon.com/..." style="font-family:var(--fm);font-size:13.5px">
         <div class="link-note">⚠️ <span data-i18n="calcop_link_note">Add the link if you're unsure what the product is (battery, spray, perfume, chemicals, supplements…) — the quick check reads the product name from it and warns you right away.</span></div>
       </div>
+        <!-- 📦 (24/12 هيثم) لينك فيه أكتر من قطعة — القسمة بالوزن في function_calc.js (tryShoppyCalculatePack) -->
+        <div class="field">
+          <label data-i18n="pk_label">What's in this link?</label>
+          <div class="pk-seg" role="group">
+            <button type="button" id="pkOne" aria-pressed="true" onclick="setPackMode(false)" data-i18n="pk_one">One item</button>
+            <button type="button" id="pkMulti" aria-pressed="false" onclick="setPackMode(true)" data-i18n="pk_multi">A pack of several items</button>
+          </div>
+          <div id="packBox" class="hidden">
+            <label for="packPieces"><span data-i18n="pk_count">How many items in the pack?</span> <span class="req">*</span></label>
+            <input id="packPieces" type="number" inputmode="numeric" min="2" max="999" step="1" placeholder="12">
+            <p class="fhint" data-i18n="pk_hint">Enter the price, weight and dimensions of the WHOLE pack.</p>
+          </div>
+        </div>
+
       <div class="row">
         <div class="field">
           <label for="price"><span data-i18n="c2_price_label">Price of ONE item</span> <span class="req">*</span></label>
@@ -254,6 +272,7 @@ input:read-only{background:var(--gold-wash);color:var(--gold-deep);font-weight:7
         <div id="priceDetails" class="result-price" dir="ltr">— EGP</div>
         <div class="ls-per" id="lsPer"></div>
         <div id="weightBasisMsg" class="weight-basis"></div>
+        <div id="packNote" class="weight-basis hidden" style="font-weight:800"></div>
         <div class="result-note" id="payNote" data-i18n="calc_result_cod_note">Cash on Delivery up to 10,000 EGP ✓</div>
         <button type="button" class="btn btn-dark btn-block copy-btn" onclick="copyQuote()" data-i18n="calcop_copy">📋 Copy price for the customer</button>
       </div>
@@ -261,9 +280,9 @@ input:read-only{background:var(--gold-wash);color:var(--gold-deep);font-weight:7
   </div>
 </div>
 
-<script src="assets/function_calc.js?v=20261202c"></script>
+<script src="assets/function_calc.js?v=20261224a"></script>
 <script src="assets/config.js?v=20261017b"></script>
-<script src="assets/i18n.js?v=20261202c"></script>
+<script src="assets/i18n.js?v=20261224b"></script>
 <script src="assets/app.js?v=20261202c"></script>
 <script>
 tsInitNav();
@@ -288,6 +307,31 @@ function renderShoeBoxNote(){
   el.classList.toggle('hidden', !(cat==='Shoes (Regular)' || cat==='Shoes (Boot)'));
 }
 
+/* 📦 لينك فيه أكتر من قطعة: السعر والوزن والأبعاد بيبقوا للعبوة كلها، ووزن
+   المكملات التلقائي (بيتحسب لعلبة واحدة) بيتقفل عشان الوزن الحقيقي هو الفيصل */
+let packMode=false;
+function setPackMode(on){
+  const changed=packMode!==!!on;
+  packMode=!!on;
+  document.getElementById('pkOne').setAttribute('aria-pressed', String(!packMode));
+  document.getElementById('pkMulti').setAttribute('aria-pressed', String(packMode));
+  document.getElementById('packBox').classList.toggle('hidden', !packMode);
+  if(!packMode) document.getElementById('packPieces').value='';
+  [['price','c2_price_label','pk_price_label'],['weight','c2_weight_label','pk_weight_label']].forEach(([id,one,pk])=>{
+    const l=document.querySelector('label[for="'+id+'"] span[data-i18n]');
+    l.dataset.i18n=packMode?pk:one; l.textContent=tsT(l.dataset.i18n);
+  });
+  const h=document.querySelector('.fhint[data-i18n="c2_price_hint"],.fhint[data-i18n="pk_price_hint"]');
+  h.dataset.i18n=packMode?'pk_price_hint':'c2_price_hint'; h.textContent=tsT(h.dataset.i18n);
+  if(changed) onCategoryChange();
+}
+/* عدد القطع: 1 لو قطعة واحدة، وNaN لو اختار عبوة ولسه ماكتبش عدد صحيح (2+) */
+function packPiecesFromForm(){
+  if(!packMode) return 1;
+  const v=parseFloat(document.getElementById('packPieces').value);
+  return v>=2 && v===Math.floor(v) && v<=999 ? v : NaN;
+}
+
 function onCategoryChange(){
   const cat=document.getElementById('category').value;
   const box=document.getElementById('supplementBox');
@@ -295,7 +339,7 @@ function onCategoryChange(){
   const note=document.getElementById('weightAutoNote');
   renderShoeBoxNote();
   { const fb=document.getElementById('foodBox'); if(fb) fb.classList.toggle('hidden', cat!=='Food'); }
-  if(cat==='Vitamin or Supplements'){
+  if(cat==='Vitamin or Supplements' && !packMode){
     box.classList.remove('hidden');
     onSupplementTypeChange();
   } else {
@@ -380,24 +424,39 @@ function readForm(){
   const h=Math.max(0,parseFloat(document.getElementById('height').value)||0)*f;
   const vol=(l*w*h/6000)*1000;
   const missing=[];
+  const pieces=packPiecesFromForm();
+  if(!(pieces>=1)) missing.push('pk_m_count');
   if(!(usd>0)) missing.push('c2_m_price');
   if(!cat) missing.push('c2_m_cat');
-  if(!(actual>0)) missing.push('c2_m_weight');
+  // 📦 عبوة ووزنها مش معروف (وخانة الوزن فاضية) ← القاعدة القديمة — أداة الفريق بس
+  if(!(actual>0) && !(pieces>1)) missing.push('c2_m_weight');
   if(missing.length) return {missing};
   if(!(qtyRaw>=1)) return {missing:['calc_err_qty']};
   const qty=Math.min(qtyRaw,999);
   // 🫙 (17/12) الأكل: وزن العبوة (إزاز/بلاستيك + كرتونة) بيتضاف على وزن المحتوى
-  const packed = cat==='Food' ? tryShoppyFoodPackWeight(actual, (document.getElementById('foodPack')||{}).value, (document.getElementById('foodUnits')||{}).value) : actual;
+  const packed = cat==='Food' ? tryShoppyFoodPackWeight(actual||0, (document.getElementById('foodPack')||{}).value, (document.getElementById('foodUnits')||{}).value) : (actual||0);
   const chargeable=Math.max(packed,vol);
-  const {finalPrice}=tryShoppyCalculatePrice({usd,category:cat,weightGrams:chargeable,quantity:qty});
-  return {usd,qty,cat,chargeable,usedVol:vol>packed,finalPrice};
+  const {finalPrice,parts,rule}=tryShoppyCalculatePack({usd,category:cat,weightGrams:chargeable,pieces,quantity:qty});
+  return {usd,qty,pieces,parts,rule,cat,chargeable,usedVol:vol>packed,finalPrice};
 }
 
 function renderWeightBasis(){
   const el=document.getElementById('weightBasisMsg');
-  const kg=lastChargeable>0 ? ' (' + (lastChargeable/1000).toLocaleString('en-US',{maximumFractionDigits:2}) + (TS_LANG==='ar'?' كجم للقطعة)':' kg per item)') : '';
+  const kg=lastChargeable>0 ? ' (' + (lastChargeable/1000).toLocaleString('en-US',{maximumFractionDigits:2}) + (TS_LANG==='ar'?(packMode?' كجم للعبوة)':' كجم للقطعة)'):(packMode?' kg per pack)':' kg per item)')) : '';
   el.textContent=(lastUsedVolumetric ? tsT('calc_weight_basis_volumetric') : tsT('calc_weight_basis_actual')) + kg;
   el.classList.toggle('vol', lastUsedVolumetric);
+}
+
+/* 📦 الموظف يشوف القاعدة اللي اتطبقت (للفريق بس — مش بتتنسخ للعميل) */
+function renderPackNote(it){
+  const el=document.getElementById('packNote'), ar=TS_LANG==='ar';
+  el.classList.toggle('hidden', !(it.pieces>1));
+  if(it.rule!=='weight') document.getElementById('weightBasisMsg').textContent = it.pieces>1 ? '' : document.getElementById('weightBasisMsg').textContent;
+  el.textContent = it.rule==='weight'
+    ? (it.parts===1 ? (ar?'📦 محسوبة كقطعة واحدة':'📦 Priced as one item')
+                    : (ar?'📦 حسب الوزن: مقسومة على '+it.parts:'📦 By weight: split into '+it.parts))
+    : it.rule==='old_split' ? (ar?'⚠️ الوزن غير معروف: مقسومة على '+it.parts+' (القاعدة القديمة)':'⚠️ Weight unknown: split into '+it.parts+' (old rule)')
+    : it.rule==='old_set'   ? (ar?'⚠️ الوزن غير معروف: طقم، أُضيف 20$ (القاعدة القديمة)':'⚠️ Weight unknown: set, $20 added (old rule)') : '';
 }
 
 /* 🚨 الفحص السريع — regex على اللينك والفئة + أرقام الوزن والأبعاد، من غير
@@ -435,11 +494,12 @@ function liveUpdate(){
       ? (TS_LANG==='ar' ? '≈ '+Math.round(it.finalPrice/it.qty).toLocaleString('en-US')+' جنيه للقطعة × '+it.qty
                         : '≈ '+Math.round(it.finalPrice/it.qty).toLocaleString('en-US')+' EGP per item × '+it.qty) : '';
     renderWeightBasis();
+    renderPackNote(it);
     tsSetPaymentNote(document.getElementById('payNote'), it.finalPrice);   // 💵 فوق 10,000 ← عربون مش دفع عند الاستلام
     wait.classList.add('hidden'); res.classList.remove('hidden');
   },120);
 }
-['opLink','price','quantity','weight','weightUnit','category','length','width','height','dimUnit','supplementType','supplementRange'].forEach(id=>{
+['packPieces','opLink','price','quantity','weight','weightUnit','category','length','width','height','dimUnit','supplementType','supplementRange'].forEach(id=>{
   const el=document.getElementById(id);
   el.addEventListener('input',liveUpdate);
   el.addEventListener('change',liveUpdate);
