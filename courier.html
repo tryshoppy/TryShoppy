@@ -187,6 +187,9 @@ button,input,select{font:inherit;color:inherit}
 .stop.done .n{background:var(--ok);color:#fff}.stop.hold .n{background:var(--hold);color:#fff}
 .stop.next{background:var(--gold-wash);border-radius:12px}
 .stop-b{flex:1;min-width:0;cursor:pointer}
+.stop,.stop button,.stop select,.btn,.sug{touch-action:manipulation}
+.area-ed{margin-inline-start:6px;width:36px;height:32px;border:1px solid var(--line);border-radius:9px;background:#FBFCFE;font-size:14px;vertical-align:middle;cursor:pointer}
+.stop:not(.done):active{background:var(--gold-wash)}
 .stop-nm{font-weight:900;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stop.done .stop-nm{text-decoration:line-through;color:var(--ink-3)}
 .stop-s{font-size:12px;color:var(--ink-2);font-weight:700;margin-top:1px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -554,7 +557,7 @@ function setRows(d){
     // لو العميل خرج من القايمة (كل طلباته اتسلّمت/اتأجلت)، الكارت يفضل
     // باسمه بس من غير منتجات — عشان مايفضلش يعرض منتجات قديمة تتداس تاني
     current = fresh || Object.assign({}, current, { rows: [], active: 0 });
-    renderCustomer();
+    renderCustomer();   // مابيعيدش الرسم لو بيانات العميل ماتغيرتش
   }
   if(document.getElementById("q").value.trim()) renderSugs();
   renderRoute(); renderMine(); renderAssign();
@@ -662,11 +665,15 @@ function openCustomer(c, bk){
   currentBatch = bk || "";
   PAY_M = "";
   OPENED_AT = Date.now();
-  renderCustomer();
-  document.getElementById("view").scrollIntoView({ behavior: "smooth", block: "start" });
+  renderCustomer(true);
+  /* 🐛→✅ (24 ديسمبر — عبده "بدوس 3–5 مرات") الكارت بيفتح فوق الصفحة، والنزول الناعم كان
+     بيقف مع أول لمسة أو إعادة رسم للقايمة فيبان إنه ماتفتحش. دلوقتي بيروح له على طول. */
+  const hd = document.querySelector(".hdr"), vw = document.getElementById("view");
+  const stick = hd && /sticky|fixed/.test(getComputedStyle(hd).position) ? hd.offsetHeight : 0;
+  window.scrollTo(0, Math.max(0, vw.getBoundingClientRect().top + window.pageYOffset - stick - 8));
   setTimeout(() => updateTotals(), 1600);   // نفك قفل الأزرار
 }
-function closeCustomer(){ current = null; currentBatch = ""; renderCustomer(); }
+function closeCustomer(){ current = null; currentBatch = ""; renderCustomer(true); }
 function freshlyOpened(){ return Date.now() - OPENED_AT < 1500; }
 
 /* ═══════════ كارت العميل ═══════════ */
@@ -690,11 +697,38 @@ function arrValue(raw){
 }
 const batchKey = v => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
 
-function renderCustomer(){
+/* 🐛→✅ (24 ديسمبر) كل تحديث في الخلفية (كل 3 دقايق + بعد كل تسليم) كان بيرسم الكارت من
+   الأول، فالمبلغ وطريقة الدفع والملاحظة اللي المندوب لسه كاتبهم كانوا بيرجعوا زي الأول.
+   دلوقتي: نفس البيانات = مفيش رسم. اتغيرت = بنرسم ونرجّع اللي كتبه. */
+let CUST_SIG = "";
+function custSig(c){ return JSON.stringify([c.key, currentBatch, c.name, c.phone, c.addr, c.gov, (c.delivered || []).length, c.rows.map(o => [o.order, o.status, o.due, o.quantity, o.dimensions, o.arrivaldate, o.statusNote])]); }
+const draftKey = () => currentBatch + "|" + [...document.querySelectorAll(".pick")].map(i => i.value).join(",");
+function cardDraft(){
+  const v = id => { const e = document.getElementById(id); return e ? e.value : ""; }, a = document.getElementById("amt");
+  if(!a) return null;
+  return { k: draftKey(), amt: a.dataset.auto === "0" ? a.value : null, insta: v("amtInsta"), note: v("cnoteT"),
+           off: [...document.querySelectorAll(".pick:not(:checked)")].map(i => i.value) };
+}
+function cardRestore(d){
+  if(!d) return;
+  // 🛡️ منتجات تانية (شحنة تانية أو جزء اتسلّم) = كارت جديد: مانرجّعش مبلغ كان لحاجة غيرها
+  if(d.k !== draftKey()){ PAY_M = ""; renderPay(); return; }
+  const set = (id, x) => { const e = document.getElementById(id); if(e && x) e.value = x; };
+  document.querySelectorAll(".pick").forEach(i => { if(d.off.indexOf(i.value) !== -1) i.checked = false; });
+  updateTotals(true);
+  set("amtInsta", d.insta); set("cnoteT", d.note);
+  const a = document.getElementById("amt");
+  if(a && d.amt !== null){ a.value = d.amt; a.dataset.auto = "0"; }
+  amtHint();
+}
+function renderCustomer(force){
   const c = current;
   const view = document.getElementById("view");
-  if(!c){ view.innerHTML = ""; return; }
+  if(!c){ view.innerHTML = ""; CUST_SIG = ""; return; }
   custLang();   // نحفظ لغة العميل قبل أي تسليم (شوف custLang)
+  const same = !force && CUST_SIG && CUST_SIG.indexOf(JSON.stringify([c.key]).slice(0, -1) + ",") === 0;
+  if(same && CUST_SIG === custSig(c)) return;
+  const draft = same ? cardDraft() : null;
 
   const active = c.rows.filter(o => ACTIVE.indexOf(String(o.status).trim()) !== -1);
   const held = c.rows.filter(o => String(o.status).trim() === "On Hold");
@@ -797,11 +831,13 @@ function renderCustomer(){
   }
   h += '</div>';
   view.innerHTML = h;
+  CUST_SIG = custSig(c);   // بعد اختيار الشحنة الافتراضية فوق
   updateTotals(true);
+  cardRestore(draft);
 }
 
 let BATCH_KEYS = [];
-function pickBatch(i){ if(BATCH_KEYS[i] !== undefined){ currentBatch = BATCH_KEYS[i]; renderCustomer(); } }
+function pickBatch(i){ if(BATCH_KEYS[i] !== undefined){ currentBatch = BATCH_KEYS[i]; renderCustomer(true); } }
 
 /* 💬 "أنا في الطريق ليك" — أرقام الطلبات + المطلوب تحصيله بس.
    ⚠️ مفيش أي ذكر للمدفوع مقدمًا ولا لإجمالي الشحنة. لو مفيش مطلوب،
@@ -840,7 +876,8 @@ function waOnTheWay(){
   tsWaOpen(current.phone || "", lines.join("\n"));
 }
 /** لغة العميل الحالي — لو أي طلب من طلباته متسجل إنجليزي (عمود lang) */
-function custLang(){
+function custLang(c){
+  if(c) return c.langCache || (c.rows && c.rows.some(o => tsWaLang(o.lang) === "en") ? "en" : "ar");
   if(!current) return "ar";
   // بعد التسليم current.rows بتتفضى (العميل بيختفي من القايمة) — فاللغة بتتحفظ
   // على current نفسه أول ما تتحسب، والإيصال بعد كده بياخدها من هنا
@@ -866,7 +903,9 @@ function updateTotals(resetAmt){
          : '<div class="due" style="color:var(--ok)">✅ مدفوع بالكامل — لا يوجد تحصيل<b></b></div>');
   const amt = document.getElementById("amt");
   if(amt && (resetAmt || amt.dataset.auto !== "0")){ amt.value = sel.length ? Math.round(due) : ""; amt.dataset.auto = "1"; }
-  const noSel = !sel.length || freshlyOpened();
+  const noSel = busy || !sel.length || freshlyOpened();
+  const bd = document.getElementById("btnDeliver");
+  if(bd) bd.textContent = busy ? "⏳ بيتحفظ" + (SAVING ? " " + SAVING : "") + "…" : "✅ تم التسليم والتحصيل";
   ["btnDeliver","btnOut","btnHold"].forEach(id => { const b = document.getElementById(id); if(b) b.disabled = noSel; });
   renderPay(); renderCNote();
   const bo = document.getElementById("btnOut");
@@ -1021,15 +1060,27 @@ async function fetchCheck(orders){
   return data;
 }
 
-function lockUI(on){
-  busy = on;
-  ["btnDeliver","btnOut","btnHold"].forEach(id => { const b = document.getElementById(id); if(b) b.disabled = on; });
+const sameCust = c => !!(current && c && current.key === c.key);
+let SAVING = "";   // اسم العميل اللي بيتحفظ دلوقتي (بيبان على زرار التسليم لو فتح عميل تاني)
+/** الضغطة مش وقتها (حفظ شغال) — نقول للمندوب ليه بدل ما الزرار يبان واقف */
+function blockedTap(){
+  if(busy){ toast("ok", "⏳ لسه بيتحفظ" + (SAVING ? " <b>" + tsEscapeHtml(SAVING) + "</b>" : "") + " — ثواني وسجّل ده.", 2500); return true; }
+  return !current || freshlyOpened();
+}
+function lockUI(on, cust){
+  busy = on; SAVING = on && cust ? String(cust.name || "") : "";
+  if(document.getElementById("sum")) updateTotals();
+  ["btnDeliver","btnOut","btnHold"].forEach(id => { const b = document.getElementById(id); if(b && on) b.disabled = true; });
   setSync(on ? "busy" : "ok", on ? "جارٍ الحفظ" : "جاهز");
 }
 
 /* ✅ تسليم + تحصيل */
 async function askDeliver(){
-  if(busy || freshlyOpened()) return;
+  if(blockedTap()) return;
+  /* 🐛→✅ (24 ديسمبر — عبده) بنثبّت العميل والشحنة لحظة الضغط. قبل كده بعد ما الحفظ
+     يخلص كنا بنقرا "current" = العميل المفتوح دلوقتي، فلو فتح عميل تاني والتحميل شغال
+     كانت محطة العميل التاني والإيصال وسجل التحصيل بياخدوا علامة/فلوس الأول. */
+  const cust = current, bk = currentBatch;
   const sel = selectedRows();
   if(!sel.length) return;
   const amtEl = document.getElementById("amt");
@@ -1055,14 +1106,14 @@ async function askDeliver(){
   let preAt = Date.now(), pre = fetchCheck(ids).catch(e => e);
   // 🛡️ اسم العميل كبير + أرقام الطلبات — عشان يبان فورًا لو الكارت المفتوح مش للعميل اللي قدامه
   const ok = await confirmSheet("✅ تأكيد التسليم",
-    '<span class="cf-name">' + tsEscapeHtml(current.name || "(بدون اسم)") + '</span>' +
+    '<span class="cf-name">' + tsEscapeHtml(cust.name || "(بدون اسم)") + '</span>' +
     '<span class="cf-orders">' + sel.map(o => '<span dir="ltr">' + tsEscapeHtml(o.order) + '</span>').join(" · ") + '</span>' +
     'ستسجّل تسليم <b>' + sel.length + '</b> منتج' +
     '<br>والمبلغ المحصَّل: <b>' + money(amount) + '</b> ج.م' + payLine(pay) + warn, "تأكيد التسليم");
   if(!ok) return;
 
-  lockUI(true);
-  toast("ok", "⏳ جارٍ تسجيل التسليم...");
+  lockUI(true, cust);
+  toast("ok", "⏳ جارٍ تسجيل تسليم <b>" + tsEscapeHtml(cust.name || "") + "</b>...");
   // ⚠️ بنقرا العربون من الشيت **دلوقتي** قبل ما نحسب — لو حد في المكتب عدّل
   // العربون من شوية، مانكتبش فوقه بقيمة قديمة
   // لو التأكيد فضل مفتوح أكتر من 20 ثانية، أو الجلب فشل، نجيب تاني
@@ -1079,7 +1130,7 @@ async function askDeliver(){
 
   // 🛡️ المطلوب ممكن يكون قل من ساعة ما فتح الكارت (المكتب سجّل دفعة) — نتأكد تاني على الأرقام الطازة
   const liveDue = selDue(live);
-  if(Math.round(amount) > Math.round(liveDue)){ lockUI(false); renderCustomer(); return toast("err", "⛔ المطلوب اتغيّر في الشيت وبقى " + money(liveDue) + " ج.م — المبلغ اللي كتبته أكتر منه. راجع المبلغ ولم يُسجَّل شيء.", 7000); }
+  if(Math.round(amount) > Math.round(liveDue)){ lockUI(false); if(sameCust(cust)) renderCustomer(true); return toast("err", "⛔ المطلوب اتغيّر في الشيت وبقى " + money(liveDue) + " ج.م — المبلغ اللي كتبته أكتر منه. راجع المبلغ ولم يُسجَّل شيء.", 7000); }
   // 💵 توزيع المبلغ: كل منتج بياخد المطلوب عليه بس بالترتيب — ولا منتج ياخد أكتر من سعره (اللي فاضل عليه)
   let left = amount, cashLeft = pay.cash;
   const updates = live.map((o, i) => {
@@ -1097,63 +1148,64 @@ async function askDeliver(){
 
   const failed = await sendUpdates(updates);
   lockUI(false);
-  OPENED_AT = Date.now();   // 🛡️ نفس القفل بعد التسليم — الضغطة المتكررة متتحسبش على الكارت اللي بعده
-  setTimeout(() => updateTotals(), 1600);
+  if(sameCust(cust)){ OPENED_AT = Date.now(); setTimeout(() => updateTotals(), 1600); }   // 🛡️ الضغطة المتكررة متتحسبش
   if(failed === null){
-    return toast("err", "⚠️ أُرسلت التحديثات، لكن لم نتمكن من التأكد من تسجيلها (ربما بسبب الإنترنت). <b>لا تُعِد الإرسال</b> — تواصل مع المكتب للتأكد من الشيت.");
+    return toast("err", "⚠️ <b>" + tsEscapeHtml(cust.name || "") + "</b>: أُرسلت التحديثات، لكن لم نتمكن من التأكد من تسجيلها (ربما بسبب الإنترنت). <b>لا تُعِد الإرسال</b> — تواصل مع المكتب للتأكد من الشيت.");
   }
   const okCount = updates.length - failed.length;
-  if(okCount) logCollection(current.name, updates.filter(u => failed.indexOf(u) === -1));
+  if(okCount) logCollection(cust.name, updates.filter(u => failed.indexOf(u) === -1));
   // 🐛→✅ الإيصال كان بيعدّ كل الطلبات حتى اللي ماتسجلتش — دلوقتي اللي نجح بس
   // 🌐 وبلغة العميل
   const okUps = updates.filter(u => failed.indexOf(u) === -1);
   const okList = okUps.map(u => "• " + u.order).join("\n");
-  LAST_RECEIPT = { phone: current.phone || "", text: custLang() === "en"
-    ? "Hi " + (current.name || "") + " 👋\nYour Try Shoppy order has been delivered ✅\n" + okList +
+  LAST_RECEIPT = { phone: cust.phone || "", text: custLang(cust) === "en"
+    ? "Hi " + (cust.name || "") + " 👋\nYour Try Shoppy order has been delivered ✅\n" + okList +
       (amount > 0 ? "\nAmount paid: " + money(amount) + " EGP" : "") + "\nThank you for your trust 🌟"
-    : "أهلًا " + (current.name || "") + " 👋\nتم تسليم طلبك من Try Shoppy ✅\n" + okList +
+    : "أهلًا " + (cust.name || "") + " 👋\nتم تسليم طلبك من Try Shoppy ✅\n" + okList +
       (amount > 0 ? "\nالمبلغ المدفوع: " + money(amount) + " ج.م" : "") + (pay.insta && pay.cash ? " (كاش " + money(pay.cash) + " + تحويل " + money(pay.insta) + ")" : pay.insta ? " (تحويل)" : "") + "\nشكرًا لثقتك 🌟" };
   if(failed.length){
     // 🔁 إعادة تسجيل اللي فشل بنفس المبالغ بالظبط — بدل ما يفضل معلّق ويتسجل بعدين من مكان تاني
-    RETRY = { key: current.key, name: current.name, updates: failed };
-    toast("err", "⚠️ سُجِّل " + okCount + " من " + updates.length + ". لم تُسجَّل الطلبات التالية: " + failed.map(f => f.order).join("، ") +
+    RETRY = { key: cust.key, name: cust.name, bk, updates: failed };
+    toast("err", "⚠️ <b>" + tsEscapeHtml(cust.name || "") + "</b>: سُجِّل " + okCount + " من " + updates.length + ". لم تُسجَّل الطلبات التالية: " + failed.map(f => f.order).join("، ") +
       '<br><a href="#" style="background:#fff;color:var(--dead)" onclick="retryFailed();return false">🔁 أعد تسجيل الطلبات دي (' + failed.length + ')</a>');
   } else {
-    toast("ok", "✅ تم تسجيل التسليم" + (amount > 0 ? " وتحصيل " + money(amount) + " ج.م" : " (تحصيل 0)") + payLine(pay) + (cnote ? "<br>📝 " + tsEscapeHtml(cnote) : "") +
-      '<br><a href="#" onclick="waReceipt();return false">📲 أرسل إيصالًا للعميل عبر واتساب</a>' + routeMark(current.key, "done"));
+    toast("ok", "✅ تم تسجيل تسليم <b>" + tsEscapeHtml(cust.name || "") + "</b>" + (amount > 0 ? " وتحصيل " + money(amount) + " ج.م" : " (تحصيل 0)") + payLine(pay) + (cnote ? "<br>📝 " + tsEscapeHtml(cnote) : "") +
+      '<br><a href="#" onclick="waReceipt();return false">📲 أرسل إيصالًا للعميل عبر واتساب</a>' + routeMark(cust.key, "done", bk));
   }
-  renderCustomer();
+  if(sameCust(cust)) renderCustomer(true);
 }
 
 /* 🚚 خرج للتوصيل — للمنتجات اللي لسه "وصل القاهرة" بس */
 async function markOut(){
-  if(busy || freshlyOpened()) return;
+  if(blockedTap()) return;
+  const cust = current;
   const sel = selectedRows().filter(o => [HUB, HOLD].indexOf(String(o.status).trim()) !== -1);
   if(!sel.length) return;
   const ok = await confirmSheet("🚚 خرجتُ للتوصيل", "ستحوّل <b>" + sel.length + "</b> منتج إلى «في الطريق إليك» — وستصل إلى العميل رسالة بريد إلكتروني بأن طلبه خرج للتوصيل.", "تأكيد");
   if(!ok) return;
-  lockUI(true);
+  lockUI(true, cust);
   const failed = await sendUpdates(sel.map(o => ({ order: String(o.order), status: OUT })));
   lockUI(false);
   if(failed === null) return toast("err", "⚠️ لم نتمكن من التأكد من تسجيل التحديث — لا تُعِد الإرسال، وتواصل مع المكتب.");
-  toast(failed.length ? "err" : "ok", failed.length ? "⚠️ لم تُسجَّل الطلبات التالية: " + failed.map(f => f.order).join("، ") : "✅ تم تسجيل خروجك للتوصيل", failed.length ? 0 : 3500);
-  renderCustomer();
+  toast(failed.length ? "err" : "ok", failed.length ? "⚠️ لم تُسجَّل الطلبات التالية: " + failed.map(f => f.order).join("، ") : "✅ تم تسجيل خروجك للتوصيل — " + tsEscapeHtml(cust.name || ""), failed.length ? 0 : 3500);
+  if(sameCust(cust)) renderCustomer(true);
 }
 
 /* ⏸️ مؤجل — بسبب (بيظهر للعميل في التتبع والإيميل) */
 const COURIER_HOLD_REASONS = ["العميل لا يرد على الهاتف", "طلب العميل تأجيل الاستلام", "العنوان ناقص أو غير صحيح", "العميل غير موجود في العنوان"];
 async function markHold(){
-  if(busy || freshlyOpened()) return;
+  if(blockedTap()) return;
+  const cust = current, bk = currentBatch;
   const sel = selectedRows();
   if(!sel.length) return;
-  const note = await tsAskStatusNote("On Hold", "", current.name + " — " + sel.length + " منتج", COURIER_HOLD_REASONS);
+  const note = await tsAskStatusNote("On Hold", "", cust.name + " — " + sel.length + " منتج", COURIER_HOLD_REASONS);
   if(note === null) return;
-  lockUI(true);
+  lockUI(true, cust);
   const failed = await sendUpdates(sel.map(o => ({ order: String(o.order), status: "On Hold", statusNote: note })));
   lockUI(false);
   if(failed === null) return toast("err", "⚠️ لم نتمكن من التأكد من تسجيل التحديث — لا تُعِد الإرسال، وتواصل مع المكتب.");
-  toast(failed.length ? "err" : "ok", failed.length ? "⚠️ لم تُسجَّل الطلبات التالية: " + failed.map(f => f.order).join("، ") : "⏸️ سُجِّل كمؤجل: " + tsEscapeHtml(note) + routeMark(current.key, "hold"), failed.length ? 0 : 6000);
-  renderCustomer();
+  toast(failed.length ? "err" : "ok", failed.length ? "⚠️ لم تُسجَّل الطلبات التالية: " + failed.map(f => f.order).join("، ") : "⏸️ " + tsEscapeHtml(cust.name || "") + " — سُجِّل كمؤجل: " + tsEscapeHtml(note) + routeMark(cust.key, "hold", bk), failed.length ? 0 : 6000);
+  if(sameCust(cust)) renderCustomer(true);
 }
 
 /* ═══════════ 💳 طريقة الدفع (كاش / تحويل / الاتنين) ═══════════
@@ -1211,11 +1263,11 @@ async function retryFailed(){
   const okUps = r.updates.filter(u => failed.indexOf(u) === -1);
   if(okUps.length) logCollection(r.name, okUps);
   RETRY = failed.length ? Object.assign({}, r, { updates: failed }) : null;
-  if(!failed.length) routeMark(r.key, "done");
+  if(!failed.length) routeMark(r.key, "done", r.bk);
   toast(failed.length ? "err" : "ok", failed.length
     ? "⚠️ ما زالت لم تُسجَّل: " + failed.map(f => f.order).join("، ") + '<br><a href="#" style="background:#fff;color:var(--dead)" onclick="retryFailed();return false">🔁 حاول مرة أخرى</a>'
     : "✅ تم تسجيل الطلبات المتبقية", failed.length ? 0 : 3500);
-  if(current) renderCustomer();
+  if(sameCust(r)) renderCustomer(true);
 }
 
 /* ═══════════ 📦 طلباتك (للمندوب) ═══════════
@@ -2235,8 +2287,8 @@ async function routeUnhide(){
   hiddenSave({}); renderRoute();
 }
 /** بعد التسليم/التأجيل من كارت العميل — بنعلّم المحطة في الشحنة المفتوحة */
-function routeMark(key, kind){
-  const bk = currentBatch, sh = SHIP && SHIP.ships[bk];
+function routeMark(key, kind, bk){
+  const sh = SHIP && SHIP.ships[bk];
   if(!sh) return "";
   const s = sh.stops.find(x => x.key === key);
   if(!s) return "";
@@ -2267,6 +2319,8 @@ function routeAreaTag(inf, onclick){
   const oc = onclick ? ' onclick="' + onclick + '" style="cursor:pointer"' : '';
   if(inf.conf === "none") return '<span class="area big unk"' + oc + '>❓ ' + tsEscapeHtml(inf.why) + '</span>';
   const nm = tsEscapeHtml(ROUTE_AREAS[inf.area][0]);
+  // 👆 (24 ديسمبر) المنطقة الكبيرة كانت بتفتح تعديل المنطقة بدل العميل — دلوقتي التعديل من ✏️ بس
+  if(onclick && inf.conf !== "warn") return '<span class="area big">📍 ' + (inf.conf === "manual" ? "✋ " : "") + nm + '</span><button type="button" class="area-ed" aria-label="تعديل المنطقة" onclick="' + onclick + '">✏️</button>';
   if(inf.conf === "warn") return '<span class="area big unk"' + oc + '>⚠️ ' + nm + '؟</span>';
   return '<span class="area big"' + oc + '>📍 ' + (inf.conf === "manual" ? "✋ " : "") + nm + (onclick ? ' ✏️' : '') + '</span>';
 }
@@ -2336,9 +2390,31 @@ function shipAutoClear(){
 }
 let SHIP_DONE_OPEN = {};   // المسلَّم مقفول افتراضيًا عند المندوب (مش بيتحفظ)
 function routeDoneToggle(bk){ SHIP_DONE_OPEN[bk] = !SHIP_DONE_OPEN[bk]; renderRoute(); }
+/* 👆 (24 ديسمبر) إعادة رسم القايمة والصباع عليها كانت بتضيّع الضغطة: العنصر اللي اتداس
+   عليه بيتمسح قبل ما الـ click يوصله. بنأجّل الرسم لحد ما الصباع يترفع، وبنرسم بس لو
+   الشكل اتغيّر فعلًا (بعد كل تسليم كان فيه 5–6 مرات رسم ورا بعض). */
+let FINGER = false, FINGER_T = 0, ROUTE_WAIT = false, ROUTE_HTML = "";
+function fingerUp(){ clearTimeout(FINGER_T); FINGER_T = setTimeout(() => { FINGER = false; if(ROUTE_WAIT) renderRoute(); }, 350); }
+["touchstart", "mousedown"].forEach(ev => document.addEventListener(ev, e => { if(e.target.closest && e.target.closest("#routeBox")){ clearTimeout(FINGER_T); FINGER = true; } }, { passive: true, capture: true }));
+["touchend", "touchcancel", "mouseup"].forEach(ev => document.addEventListener(ev, () => { if(FINGER) fingerUp(); }, { passive: true, capture: true }));
+/** أي ضغطة في سطر العميل (الرقم/الحالة/المنطقة الفاضية) بتفتحه — الأزرار والقوايم ليها شغلها */
+function stopTap(e, bk, key){
+  if(e.target.closest("button,select,input,a,option,label,.area[onclick],.stop-nm,.stop-addr")) return;
+  routeOpen(bk, key);
+}
+// الضغطة وصلت خلاص → نرسم فورًا (فتح/قفل الشحنة مايستناش)
+document.addEventListener("click", () => { if(FINGER){ clearTimeout(FINGER_T); FINGER = false; } if(ROUTE_WAIT) renderRoute(); });
+function routePaint(box, html){
+  // قايمة/علامة اتغيّرت بإيد المستخدم واتلغت → لازم ترجع لأصلها حتى لو الـ HTML نفسه
+  const dirty = [...box.querySelectorAll("select")].some(x => { const o = x.options[x.selectedIndex]; return o && !o.defaultSelected; }) ||
+                [...box.querySelectorAll("input[type=checkbox]")].some(x => x.checked !== x.defaultChecked);
+  if(html !== ROUTE_HTML || dirty || !box.innerHTML){ ROUTE_HTML = html; box.innerHTML = html; }
+}
 function renderRoute(){
   const box = document.getElementById("routeBox");
   if(!box || !SHIP) return;
+  if(FINGER){ ROUTE_WAIT = true; return; }
+  ROUTE_WAIT = false;
   shipSync();
   shipAutoClear();
   // الأحدث فوق
@@ -2346,13 +2422,13 @@ function renderRoute(){
   const hidN = Object.keys(hiddenGet()).length;
   const unhide = hidN ? '<div style="text-align:center;margin:6px 0 10px"><button class="btn sm" style="background:transparent;border:1px dashed var(--line);color:#667;font-size:13px;width:auto;padding:6px 12px" onclick="routeUnhide()">↩️ رجّع المخفي (' + hidN + ')</button></div>' : '';
   if(!bks.length){
-    box.innerHTML = ROWS.length ? '<div class="mine"><div class="mine-h">🚚 الشحنات</div><div class="mine-empty">لا توجد طلبات موزعة عليك حاليًا — تواصل مع المكتب.</div></div>' + unhide : '';
+    routePaint(box, ROWS.length ? '<div class="mine"><div class="mine-h">🚚 الشحنات</div><div class="mine-empty">لا توجد طلبات موزعة عليك حاليًا — تواصل مع المكتب.</div></div>' + unhide : '');
     return;
   }
   const startSel = '<label class="rt-start">📍 نقطة البداية<select onchange="routeSetStart(this.value)">' +
     ROUTE_AREAS.map(a => '<option' + (a[0] === SHIP.start ? ' selected' : '') + '>' + tsEscapeHtml(a[0]) + '</option>').join("") + '</select></label>';
   const ADMIN = isAdminUser();
-  box.innerHTML = bks.map(bk => {
+  routePaint(box, bks.map(bk => {
     const sh = SHIP.ships[bk], A = tsJsAttr(bk);
     const live = sh.stops.map(s => routeLive(bk, s));
     if(ROWS_LOADED){
@@ -2405,7 +2481,7 @@ function renderRoute(){
       const st = l.done ? '✅ تم التسليم' : l.hold ? '⏸️ مؤجل' : '📦 ' + l.ready + ' جاهز';
       const bRow = !l.done && l.c ? l.c.rows.find(o => batchKey(o.arrivaldate) === bk && o.status !== "Delivered" && awbBad(o.awbStatus)) : null;
       const showSel = !l.done && !OUT && (!sure || ROUTE_EDIT === bk + "|" + s.key);
-      return '<div class="stop' + (l.done ? ' done' : l.hold ? ' hold' : '') + (bRow ? ' arx-bad' : '') + (i === next ? ' next' : '') + (!sure && !l.done ? ' unsure' : '') + '">' +
+      return '<div class="stop' + (l.done ? ' done' : l.hold ? ' hold' : '') + (bRow ? ' arx-bad' : '') + (i === next ? ' next' : '') + (!sure && !l.done ? ' unsure' : '') + '"' + (l.done ? '' : ' onclick="stopTap(event,\'' + A + '\',\'' + K + '\')"') + '>' +
         '<span class="n">' + (l.done ? '✓' : num[i]) + '</span>' +
         '<div class="stop-b">' +
           (l.done ? '' : '<div class="stop-area">' + (OUT ? '<span class="area" style="background:#EEF2FF;color:#3730A3">🌍 ' + tsEscapeHtml(s.gov || "محافظة تانية") + '</span>' : routeAreaTag(inf, sure ? 'routeEditArea(\'' + A + '\',\'' + K + '\')' : '')) + '</div>') +
@@ -2436,7 +2512,7 @@ function renderRoute(){
       '<button class="btn sm del" onclick="routeHide(\'' + A + '\')">🧹 خلصت الشحنة دي — شيلها من عندي</button>' +
     '</div></div></div>';
     return h;
-  }).join("") + unhide;
+  }).join("") + unhide);
 }
 
 /* ═══════════ التشغيل ═══════════ */
